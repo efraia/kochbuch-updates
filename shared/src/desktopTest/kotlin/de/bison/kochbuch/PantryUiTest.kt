@@ -1,0 +1,62 @@
+package de.bison.kochbuch
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.test.*
+import de.bison.kochbuch.ui.App
+import de.bison.kochbuch.ui.Nav
+import de.bison.kochbuch.ui.Tab
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/** Platform-Attrappe für UI-Tests (Bilder über Skia, keine Dialoge). */
+class TestPlatform(override val storageDir: File) : Platform {
+    override val isAndroid = false
+    override fun decodeImage(file: File, maxSize: Int): ImageBitmap? =
+        runCatching { org.jetbrains.skia.Image.makeFromEncoded(file.readBytes()).toComposeImageBitmap() }.getOrNull()
+    override fun decodeImageBytes(bytes: ByteArray, maxSize: Int): ImageBitmap? =
+        runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
+    override fun toJpeg(bytes: ByteArray, maxSize: Int): ByteArray? = runCatching {
+        org.jetbrains.skia.Image.makeFromEncoded(bytes).encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG, 85)!!.bytes
+    }.getOrNull()
+    override suspend fun pickImages(): List<ByteArray> = emptyList()
+    override fun shareText(subject: String, text: String): String? = null
+    override fun printHtml(title: String, html: String) {}
+    override fun openUrl(url: String) {}
+}
+
+@OptIn(ExperimentalTestApi::class)
+class PantryUiTest {
+    /** Lebensmittel aus der Grundliste und (mit Netz) aus Open Food Facts in den Vorrat legen. */
+    @Test fun vorratAnlegen() = runComposeUiTest {
+        val dir = Files.createTempDirectory("ui").toFile()
+        lateinit var state: AppState
+        val nav = Nav().apply { select(Tab.VORRAT) }
+        setContent {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            state = androidx.compose.runtime.remember { AppState(TestPlatform(dir), scope) }
+            App(state, nav)
+        }
+        // 1) Grundliste
+        onNode(hasSetTextAction()).performTextInput("Zwieb")
+        waitForIdle()
+        onAllNodesWithText("Zwiebeln")[0].performClick()
+        waitForIdle()
+        onNodeWithText("Speichern").performClick()
+        waitForIdle()
+        assertTrue(state.data.livePantry.any { it.name == "Zwiebeln" })
+
+        // 2) Open Food Facts (Produktfoto wird nach dem Speichern geladen)
+        if (System.getenv("KOCHBUCH_UI_NETZ") == "1") {
+            onNode(hasSetTextAction()).performTextInput("Haferflocken")
+            waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Bauck", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("Bauck", substring = true)[0].performClick()
+            waitForIdle()
+            onNodeWithText("Speichern").performClick()
+            waitUntil(timeoutMillis = 20_000) { state.data.livePantry.any { it.photo.isNotBlank() } }
+            assertTrue(state.data.livePantry.any { it.name.contains("Hafer") && it.photo.isNotBlank() })
+        }
+    }
+}

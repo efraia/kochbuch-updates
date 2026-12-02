@@ -1,30 +1,84 @@
-# Kochbuch – Downloads
+# Kochbuch
 
-Fertige Versionen des Kochbuchs (Rezepte, Wochenplan, Einkaufsliste, Vorrat).
-Hier liegen nur die Installationsdateien – die App sucht selbst nach neuen Versionen
-(Einstellungen → Updates) und installiert sie auf Wunsch.
+Rezepte, Wochenplan, Einkaufsliste und Vorratsschrank – für **Android, Windows und Linux**.
+Eine gemeinsame Oberfläche mit Compose Multiplatform; Abgleich zwischen Geräten über die eigene Nextcloud.
 
-**Neueste Version:** [Releases → Latest](../../releases/latest)
+**Neueste Version herunterladen:** [Releases → Latest](../../releases/latest)
 
 ## Installieren
+
+Die App sucht selbst nach neuen Versionen (Einstellungen → Updates) und installiert sie auf Wunsch.
 
 ### Android
 1. `Kochbuch-<version>.apk` aus der neuesten Version herunterladen und öffnen.
 2. Android fragt, ob der Browser Apps installieren darf → erlauben.
-3. Später kommen Updates direkt in der App („Jetzt aktualisieren“).
+3. Updates kommen später direkt in der App („Jetzt aktualisieren“). Beim ersten Update fragt Android einmal,
+   ob das Kochbuch Apps installieren darf („Dieser Quelle vertrauen“).
 
 ### Windows
 1. `Kochbuch-<version>-windows.zip` herunterladen, Rechtsklick → **Alle extrahieren**.
 2. Im entpackten Ordner **Installieren.cmd** doppelklicken.
    Falls Windows warnt („Der Computer wurde durch Windows geschützt“): **Weitere Informationen → Trotzdem ausführen**.
-3. Das Kochbuch steht danach im Startmenü und auf dem Desktop. Updates kommen über die App.
+3. Das Kochbuch steht danach im Startmenü und auf dem Desktop (installiert nach `%LOCALAPPDATA%\Programs\Kochbuch`,
+   Daten in `%APPDATA%\Kochbuch`).
 
 ### Linux
 ```sh
 tar -xzf Kochbuch-<version>-linux.tar.gz -C ~/.local/lib && mv ~/.local/lib/Kochbuch ~/.local/lib/kochbuch-app
 ~/.local/lib/kochbuch-app/bin/Kochbuch
 ```
+Oder aus dem Quellcode: `packaging/installieren.sh` (legt auch einen Starter im Menü an).
 
-## Daten
-Jede App speichert ihre Daten auf dem eigenen Gerät. Zum Abgleich zwischen Geräten trägt man
-in den Einstellungen eine eigene Nextcloud ein – diese Seite enthält keine persönlichen Daten.
+### Daten und Abgleich
+Jede App speichert ihre Daten auf dem eigenen Gerät. Zum Abgleich zwischen Geräten in den Einstellungen
+eine Nextcloud (WebDAV, App-Passwort) eintragen – oder am PC einen synchronisierten Ordner.
+Die Einstellungen (inkl. Passwort) bleiben auf dem Gerät und werden nicht synchronisiert.
+
+## Funktionen
+- Rezepte von Hand, aus einem Link (schema.org/JSON-LD und Fallbacks) oder aus einem Foto (Texterkennung)
+- Kochmodus: Zutaten abhaken, ein Schritt pro Seite in großer Schrift, Display bleibt an
+- Wochenplan mit Einkaufsliste (fehlende Zutaten), Teilen und Drucken
+- Vorratsschrank mit Grundliste und Open Food Facts (Suche, Barcode), Mindesthaltbarkeit,
+  „geöffnet am“ mit Richtwerten, Lagerorte – Inhalt je Lagerort zum Ausdrucken für die Schranktür
+- Material 3: Hell/Dunkel, Material You (Android 12+), Navigationsleiste unten bzw. links ab 600 dp
+
+## Entwicklung
+
+### Aufbau
+- `shared/src/jvmShared/` – fast der gesamte Code (Android und Desktop sind beide JVM)
+  - `data/` Modell, lokale Ablage (`kochbuch.json`, `einstellungen.json`, `bilder/`), Zusammenführen
+  - `sync/` Sync per WebDAV (Nextcloud) oder Ordner; ETag/If-Match, Konfliktkopien werden eingearbeitet
+  - `importer/` Rezept aus Link: JSON-LD → Microdata → WordPress-Plugins → „recipe-step“-Blöcke → Überschriften → Freitext
+  - `food/` Grundliste, Open Food Facts, Symbole, Haltbarkeit nach dem Öffnen, Lagerorte
+  - `plan/` Wochenplan, Einkaufsliste, Teilen-Text, Druck-HTML (Rezept, Wochenplan, Lagerorte)
+  - `update/` Update-Suche (`version.json`), Download mit SHA-256-Prüfung
+  - `ui/` Oberfläche
+- `androidApp/` – Fotoauswahl, Kamera, ML-Kit-Texterkennung, Barcode-Scanner, Drucken, Teilen, Update-Installation
+- `desktopApp/` – Desktop-Start (Linux/Windows), Druck über Browser, Selbst-Update per Hilfsskript
+- `nextcloud-app/` – Versuch einer Nextcloud-Web-App (nicht Teil der Releases)
+- `packaging/` – Installation, Windows-Paket, Veröffentlichen
+
+### Bauen und testen
+Benötigt JDK 21 (Temurin) und für Android das Android-SDK (`local.properties` mit `sdk.dir=…`).
+```bash
+export JAVA_HOME=/pfad/zu/jdk-21
+./gradlew :androidApp:assembleDebug          # APK
+./gradlew :desktopApp:run                    # PC-App direkt starten
+./gradlew :shared:desktopTest                # Tests
+packaging/windows-bauen.sh                   # Windows-Zip (unter Linux gebaut, mit eigener Java-Laufzeit)
+```
+Testschalter der PC-App: `KOCHBUCH_START=plan|einkauf|vorrat|einstellungen|rezept:<id>`, `KOCHBUCH_HANDY=1`
+(Handy-Layout), `KOCHBUCH_TEST_UPDATE=1` (gefundenes Update sofort installieren).
+Druckvorschau: `KOCHBUCH_HTML_DUMP=<ordner mit kochbuch.json> ./gradlew :shared:desktopTest --tests '*HtmlDump*' --rerun`.
+
+### Version und Veröffentlichen
+Version, Versionscode und Update-Adresse stehen in `gradle.properties` und landen in der generierten Klasse `BuildInfo`.
+```bash
+# gradle.properties: kochbuch.version und kochbuch.versionCode erhöhen, dann
+packaging/veroeffentlichen.sh "Was ist neu"   # baut Android, Linux, Windows und legt ein GitHub-Release an
+```
+Die Apps lesen `releases/latest/download/version.json` und laden die passende Datei.
+Android-Updates müssen mit demselben Schlüssel signiert sein; der Schlüssel liegt nur lokal
+(`packaging/signing/`, nicht im Repo).
+
+Lebensmitteldaten: Open Food Facts (openfoodfacts.org), Datenbank unter ODbL-Lizenz.

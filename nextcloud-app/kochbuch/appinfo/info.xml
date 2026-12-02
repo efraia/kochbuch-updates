@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+    <id>kochbuch</id>
+    <name>Kochbuch</name>
+    <summary>Rezepte, Wochenplan, Einkaufsliste und Vorratsschrank</summary>
+    <description>Weboberfläche für das Kochbuch: liest und schreibt dieselbe Sync-Datei (kochbuch.json + bilder/) wie die Android- und PC-App.</description>
+    <version>0.1.0</version>
+    <licence>agpl</licence>
+    <author>Kochbuch</author>
+    <namespace>Kochbuch</namespace>
+    <category>organization</category>
+    <dependencies>
+        <php min-version="8.1"/>
+        <nextcloud min-version="30" max-version="35"/>
+    </dependencies>
+    <navigations>
+        <navigation>
+            <name>Kochbuch</name>
+            <route>kochbuch.page.index</route>
+            <icon>app.svg</icon>
+        </navigation>
+    </navigations>
+</info>

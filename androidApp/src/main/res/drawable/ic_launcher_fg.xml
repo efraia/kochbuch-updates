@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Topfdeckel-Griff -->
+    <path android:fillColor="#FFFFFF" android:pathData="M49,33h10a2,2 0,0 1,2 2v3h-14v-3a2,2 0,0 1,2 -2z"/>
+    <!-- Deckel -->
+    <path android:fillColor="#FFFFFF" android:pathData="M32,44a22,6 0,0 1,44 0z"/>
+    <!-- Topf -->
+    <path android:fillColor="#FFFFFF" android:pathData="M34,47h40v18a9,9 0,0 1,-9 9h-22a9,9 0,0 1,-9 -9z"/>
+    <!-- Griffe -->
+    <path android:fillColor="#FFFFFF" android:pathData="M28,50h6v5h-6a2.5,2.5 0,0 1,0 -5z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M74,50h6a2.5,2.5 0,0 1,0 5h-6z"/>
+    <!-- Herz auf dem Topf -->
+    <path android:fillColor="#A0451F" android:pathData="M54,67c-5,-3.5 -8,-6 -8,-9a3.6,3.6 0,0 1,8 -1a3.6,3.6 0,0 1,8 1c0,3 -3,5.5 -8,9z"/>
+</vector>

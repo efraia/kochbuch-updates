@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+
+# Niemals veröffentlichen
+packaging/signing/
+*.keystore
+*.jks
+# Fertige Dateien kommen als GitHub-Release, nicht ins Repo
+packaging/release/
+# Gespeicherte fremde Webseiten (Urheberrecht) – nur lokal für Tests
+shared/src/desktopTest/resources/*.html
