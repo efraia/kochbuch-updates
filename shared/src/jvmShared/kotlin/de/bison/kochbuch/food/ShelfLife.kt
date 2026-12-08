@@ -65,7 +65,7 @@ fun defaultOpenDays(name: String, category: String): Int? {
 
 /** Bis wann aufbrauchen: das frühere von MHD und „geöffnet + Haltbarkeit nach dem Öffnen“. */
 fun PantryItem.useBy(): LocalDate? {
-    val mhd = runCatching { LocalDate.parse(bestBefore) }.getOrNull()
+    val mhd = bestBeforeDate(bestBefore)
     val opened = runCatching { LocalDate.parse(openedAt) }.getOrNull()
     val afterOpen = if (opened != null && openDays != null) opened.plusDays(openDays.toLong()) else null
     return listOfNotNull(mhd, afterOpen).minOrNull()
@@ -76,7 +76,7 @@ fun PantryItem.limitedByOpening(): Boolean {
     val opened = runCatching { LocalDate.parse(openedAt) }.getOrNull() ?: return false
     val days = openDays ?: return false
     val afterOpen = opened.plusDays(days.toLong())
-    val mhd = runCatching { LocalDate.parse(bestBefore) }.getOrNull()
+    val mhd = bestBeforeDate(bestBefore)
     return mhd == null || !afterOpen.isAfter(mhd)
 }
 

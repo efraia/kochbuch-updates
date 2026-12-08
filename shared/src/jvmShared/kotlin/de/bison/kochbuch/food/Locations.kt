@@ -26,3 +26,18 @@ fun usedLocations(items: List<PantryItem>): List<String> {
     val used = items.map { it.location.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
     return used.sortedWith(compareBy({ DEFAULT_LOCATIONS.indexOfFirst { d -> d.equals(it, true) }.let { i -> if (i < 0) 99 else i } }, { it.lowercase() }))
 }
+
+/** „Rewe · Augsburg“ – Laden und Ort zusammen, leer wenn nichts angegeben. */
+fun PantryItem.shopLabel(): String = listOf(shop.trim(), shopPlace.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
+
+/** Schon benutzte Läden (häufigste zuerst) als Paare (Laden, Ort) – für Vorschläge im Editor. */
+fun knownShops(items: List<PantryItem>): List<Pair<String, String>> =
+    items.filter { it.shop.isNotBlank() }.map { it.shop.trim() to it.shopPlace.trim() }
+        .groupingBy { (s, o) -> s.lowercase() to o.lowercase() }.eachCount().entries.sortedByDescending { it.value }
+        .mapNotNull { e -> items.firstOrNull { it.shop.trim().lowercase() == e.key.first && it.shopPlace.trim().lowercase() == e.key.second } }
+        .map { it.shop.trim() to it.shopPlace.trim() }
+
+/** Schon benutzte Orte (für das Ort-Feld), häufigste zuerst. */
+fun knownShopPlaces(items: List<PantryItem>): List<String> =
+    items.map { it.shopPlace.trim() }.filter { it.isNotEmpty() }
+        .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.distinctBy { it.lowercase() }

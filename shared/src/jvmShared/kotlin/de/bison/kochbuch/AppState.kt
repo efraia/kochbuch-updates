@@ -193,7 +193,9 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
         change { d ->
             val t = now()
             d.copy(
-                pantry = d.pantry + done.map { PantryItem(name = it.name, category = it.category, amount = it.amount, updatedAt = t) },
+                pantry = d.pantry + done.map {
+                    PantryItem(name = it.name, category = it.category, amount = it.amount, barcode = it.barcode, brand = it.brand, updatedAt = t)
+                },
                 shopping = d.shopping.map { s -> if (done.any { it.id == s.id }) s.copy(deleted = true, updatedAt = t) else s },
             )
         }
@@ -315,6 +317,10 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
             }
         }
     }
+
+    // ---------------------------------------------------------------- Läden-Karte (gerätelokal, nicht synchronisiert)
+    val shopGeo by lazy { de.bison.kochbuch.map.ShopGeoCache(File(platform.storageDir, "laeden-orte.json")) }
+    val tileCache by lazy { de.bison.kochbuch.map.TileCache(File(platform.storageDir, "karte")) }
 
     // ---------------------------------------------------------------- Bilder-Cache
     private val imageCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {

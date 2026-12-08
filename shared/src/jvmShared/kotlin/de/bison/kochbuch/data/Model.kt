@@ -37,7 +37,7 @@ data class PantryItem(
     val name: String = "",
     val category: String = "Sonstiges",
     val amount: String = "",
-    /** Mindesthaltbarkeitsdatum als ISO-Datum (2026-12-24) oder leer. */
+    /** Mindesthaltbarkeit als ISO in der Genauigkeit der Packung: 2026-12-24, 2026-12 (nur Monat), 2027 (nur Jahr) oder leer. */
     val bestBefore: String = "",
     /** Geöffnet am (ISO-Datum) oder leer = noch verschlossen. */
     val openedAt: String = "",
@@ -47,6 +47,9 @@ data class PantryItem(
     val location: String = "",
     val barcode: String = "",
     val brand: String = "",
+    /** Wo gekauft: Laden (z. B. „Rewe“) und Ort (z. B. „Augsburg“), beides frei und optional. */
+    val shop: String = "",
+    val shopPlace: String = "",
     val note: String = "",
     /** Foto-ID (wie bei Rezepten im Ordner „bilder“), leer = Symbol der Grundliste. */
     val photo: String = "",
@@ -75,6 +78,9 @@ data class ShoppingItem(
     val done: Boolean = false,
     /** Aus welchem Rezept die Zutat stammt (nur Anzeige). */
     val fromRecipe: String = "",
+    /** Bei per Barcode hinzugefügten Produkten: EAN und Marke (wandern mit in den Vorrat). */
+    val barcode: String = "",
+    val brand: String = "",
     override val updatedAt: Long = now(),
     override val deleted: Boolean = false,
 ) : Synced

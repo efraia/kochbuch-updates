@@ -5,6 +5,8 @@ import de.bison.kochbuch.food.CATEGORIES
 import de.bison.kochbuch.food.daysLeft
 import de.bison.kochbuch.food.limitedByOpening
 import de.bison.kochbuch.food.useBy
+import de.bison.kochbuch.food.formatBestBefore
+import de.bison.kochbuch.food.isPartialBestBefore
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -327,6 +329,7 @@ tr.blank td { height: 30px; }
                 val date = when {
                     useBy == null -> ""
                     p.limitedByOpening() -> "${fmtDMY(useBy)} (offen)"
+                    isPartialBestBefore(p.bestBefore) -> formatBestBefore(p.bestBefore)
                     else -> fmtDMY(useBy)
                 }
                 val open = if (p.openedAt.isNotBlank()) "<span class=\"open\">geöffnet ${runCatching { fmtDM(LocalDate.parse(p.openedAt)) }.getOrDefault("")}</span>" else ""

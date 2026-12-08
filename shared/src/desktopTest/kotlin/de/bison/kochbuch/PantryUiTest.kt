@@ -9,6 +9,7 @@ import de.bison.kochbuch.ui.Tab
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Platform-Attrappe für UI-Tests (Bilder über Skia, keine Dialoge). */
@@ -44,9 +45,17 @@ class PantryUiTest {
         waitForIdle()
         onAllNodesWithText("Zwiebeln")[0].performClick()
         waitForIdle()
+        // MHD nur als Jahr, Laden mit Ort
+        onNode(hasSetTextAction() and hasText("Mindesthaltbar bis")).performTextInput("2027")
+        onNode(hasSetTextAction() and hasText("Laden")).performTextInput("Rewe")
+        onNode(hasSetTextAction() and hasText("Ort")).performTextInput("Augsburg")
+        waitForIdle()
+        onNodeWithText("Gilt bis Ende 2027").assertExists()
         onNodeWithText("Speichern").performClick()
         waitForIdle()
-        assertTrue(state.data.livePantry.any { it.name == "Zwiebeln" })
+        val z = state.data.livePantry.single { it.name == "Zwiebeln" }
+        assertEquals("2027", z.bestBefore)
+        assertEquals("Rewe" to "Augsburg", z.shop to z.shopPlace)
 
         // 2) Open Food Facts (Produktfoto wird nach dem Speichern geladen)
         if (System.getenv("KOCHBUCH_UI_NETZ") == "1") {

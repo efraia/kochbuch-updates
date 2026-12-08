@@ -150,6 +150,7 @@ fun PantryScreen() {
     var filter by remember { mutableStateOf<String?>(null) }  // Kategorie, "bald" oder "ort:<Lagerort>"
     var printDialog by remember { mutableStateOf(false) }
     var barcodeDialog by remember { mutableStateOf(false) }
+    var mapOpen by remember { mutableStateOf(System.getenv("KOCHBUCH_START") == "karte") }  // „karte“ nur für Tests
     var busy by remember { mutableStateOf<String?>(null) }
 
     fun startFrom(f: Food) {
@@ -195,6 +196,7 @@ fun PantryScreen() {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
                     if (wide) PageHeader("Vorratsschrank", "${all.size} Lebensmittel" + if (soon.isNotEmpty()) " · ${soon.size} laufen bald ab" else "") {
+                        if (all.any { it.shop.isNotBlank() || it.shopPlace.isNotBlank() }) PillButton("Läden-Karte", Icons.Outlined.Map, { mapOpen = true })
                         if (all.isNotEmpty()) PillButton("Lagerorte drucken", Icons.Outlined.Print, { printDialog = true })
                     }
                     else Row(
@@ -202,17 +204,13 @@ fun PantryScreen() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Vorratsschrank", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                        if (all.any { it.shop.isNotBlank() || it.shopPlace.isNotBlank() }) IconButton({ mapOpen = true }) { Icon(Icons.Outlined.Map, "Läden-Karte") }
                         if (all.isNotEmpty()) IconButton({ printDialog = true }) { Icon(Icons.Outlined.Print, "Lagerorte drucken") }
                     }
                     FoodSearch(
                         if (wide) "Lebensmittel suchen und hinzufügen – z. B. „Haferflocken“" else "Lebensmittel hinzufügen …",
                         ::startFrom,
-                    ) {
-                        if (app.platform.canScanBarcode) FilledTonalIconButton({ scope.launch { app.platform.scanBarcode()?.let(::lookup) } }) {
-                            Icon(Icons.Outlined.QrCodeScanner, "Barcode scannen")
-                        }
-                        FilledTonalIconButton({ barcodeDialog = true }, Modifier.pointerHoverIcon(PointerIcon.Hand)) { Icon(Icons.Outlined.Pin, "Barcode eintippen") }
-                    }
+                    ) { BarcodeButtons(::lookup) { barcodeDialog = true } }
                 }
             }
             if (all.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -252,24 +250,41 @@ fun PantryScreen() {
 
     editing?.let { e -> PantryEditDialog(e) { editing = null } }
     if (printDialog) PrintLocationsDialog(all) { printDialog = false }
+    if (mapOpen) ShopMapDialog(all, onOpenItem = { mapOpen = false; editing = Editing(it) }) { mapOpen = false }
     busy?.let { BusyDialog(it) }
-    if (barcodeDialog) {
-        var code by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { barcodeDialog = false },
-            title = { Text("Barcode (EAN)") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Ziffern unter dem Strichcode eintippen – ein USB-Barcodescanner funktioniert hier auch.", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(code, { code = it.filter(Char::isDigit) }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { if (code.length >= 8) { barcodeDialog = false; lookup(code) } }))
-                }
-            },
-            confirmButton = { TextButton({ barcodeDialog = false; lookup(code) }, enabled = code.length >= 8) { Text("Suchen") } },
-            dismissButton = { TextButton({ barcodeDialog = false }) { Text("Abbrechen") } },
-        )
+    if (barcodeDialog) BarcodeDialog({ barcodeDialog = false }, ::lookup)
+}
+
+/** „Scannen“ (nur Android) und „Barcode eintippen“ – neben dem Suchfeld in Vorrat und Einkaufsliste. */
+@Composable
+fun BarcodeButtons(onCode: (String) -> Unit, onType: () -> Unit) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    if (app.platform.canScanBarcode) FilledTonalIconButton({ scope.launch { app.platform.scanBarcode()?.let(onCode) } }) {
+        Icon(Icons.Outlined.QrCodeScanner, "Barcode scannen")
     }
+    FilledTonalIconButton(onType, Modifier.pointerHoverIcon(PointerIcon.Hand)) { Icon(Icons.Outlined.Pin, "Barcode eintippen") }
+}
+
+/** Barcode (EAN) von Hand oder mit USB-Scanner eingeben. */
+@Composable
+fun BarcodeDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    fun go() { if (code.length >= 8) { onDismiss(); onCode(code) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Barcode (EAN)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Ziffern unter dem Strichcode eintippen – ein USB-Barcodescanner funktioniert hier auch.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(code, { code = it.filter(Char::isDigit) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { go() }))
+            }
+        },
+        confirmButton = { TextButton(::go, enabled = code.length >= 8) { Text("Suchen") } },
+        dismissButton = { TextButton(onDismiss) { Text("Abbrechen") } },
+    )
 }
 
 @Composable
@@ -299,7 +314,7 @@ private fun PantryTile(p: PantryItem, onClick: () -> Unit) {
             val info = when {
                 p.openedAt.isNotBlank() && useBy != null && p.limitedByOpening() -> "Geöffnet · bis ${useBy.format(dmyFmt)}"
                 p.openedAt.isNotBlank() -> "Geöffnet am ${formatGermanDate(p.openedAt)}"
-                useBy != null && left != null && left > 7 -> "MHD ${useBy.format(dmyFmt)}"
+                useBy != null && left != null && left > 7 -> "MHD ${if (isPartialBestBefore(p.bestBefore)) formatBestBefore(p.bestBefore) else useBy.format(dmyFmt)}"
                 else -> null
             }
             if (info != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -330,7 +345,11 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial.name) }
     var category by remember { mutableStateOf(initial.category) }
     var amount by remember { mutableStateOf(initial.amount) }
-    var mhd by remember { mutableStateOf(if (initial.bestBefore.isBlank()) "" else formatGermanDate(initial.bestBefore)) }
+    var mhd by remember { mutableStateOf(formatBestBefore(initial.bestBefore)) }
+    var shop by remember { mutableStateOf(initial.shop) }
+    var shopPlace by remember { mutableStateOf(initial.shopPlace) }
+    var shopMenu by remember { mutableStateOf(false) }
+    var placeMenu by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf(initial.note) }
     var photo by remember { mutableStateOf(initial.photo) }
     var imageUrl by remember { mutableStateOf(e.imageUrl) }
@@ -342,8 +361,8 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
     var locationTouched by remember { mutableStateOf(!isNew) }
     var locMenu by remember { mutableStateOf(false) }
 
-    val mhdDate = parseGermanDate(mhd)
-    val mhdError = mhd.isNotBlank() && mhdDate == null
+    val mhdIso = parseBestBefore(mhd)
+    val mhdError = mhdIso == null
     val openedDate = parseGermanDate(openedText)
     val openedError = opened && openedText.isNotBlank() && openedDate == null
     val openDays = openDaysText.toIntOrNull()?.takeIf { it in 0..3650 }
@@ -352,10 +371,11 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
     val canSave = name.isNotBlank() && !mhdError && !openedError && !openDaysError
 
     fun result() = initial.copy(
-        name = name.trim(), category = category, amount = amount.trim(), bestBefore = mhdDate?.toString() ?: "",
+        name = name.trim(), category = category, amount = amount.trim(), bestBefore = mhdIso ?: "",
         openedAt = if (opened) openedDate?.toString() ?: "" else "",
         openDays = if (opened) openDays else null,
         location = location.trim(),
+        shop = shop.trim(), shopPlace = shopPlace.trim(),
         note = note.trim(), photo = photo,
     )
     fun save() { app.savePantryWithImage(result(), imageUrl); onDismiss() }
@@ -449,8 +469,14 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
                     // Haltbarkeit
                     Text("Haltbarkeit", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                     OutlinedTextField(mhd, { mhd = it }, Modifier.fillMaxWidth(), label = { Text("Mindesthaltbar bis") },
-                        placeholder = { Text("TT.MM.JJJJ") }, singleLine = true, isError = mhdError,
-                        supportingText = if (mhdError) { { Text("Datum nicht erkannt") } } else null,
+                        placeholder = { Text("TT.MM.JJJJ, MM.JJJJ oder JJJJ") }, singleLine = true, isError = mhdError,
+                        supportingText = {
+                            Text(when {
+                                mhdError -> "Nicht erkannt – z. B. 24.12.2026, 12.2026 oder 2027"
+                                mhdIso != null && isPartialBestBefore(mhdIso) -> "Gilt bis ${bestBeforeLong(mhdIso)}"
+                                else -> "Steht nur Monat oder Jahr drauf? Dann z. B. 12.2026 oder 2027"
+                            })
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("+3 Tage" to 3L, "+1 Woche" to 7L, "+1 Monat" to 30L, "+6 Monate" to 182L, "+1 Jahr" to 365L).forEach { (l, d) ->
@@ -478,7 +504,45 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
                     }
                     UseByCard(result(), showHint = opened)
 
-                    OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz (z. B. Lagerort)") }, singleLine = true)
+                    // Gekauft bei
+                    Text("Gekauft bei", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                    val shopOptions = knownShops(app.data.livePantry)
+                        .filter { (s, o) -> shop.isBlank() || s.contains(shop.trim(), true) }
+                        .filterNot { (s, o) -> s.equals(shop.trim(), true) && o.equals(shopPlace.trim(), true) }
+                        .take(8)
+                    ExposedDropdownMenuBox(shopMenu && shopOptions.isNotEmpty(), { shopMenu = it }) {
+                        OutlinedTextField(
+                            shop, { shop = it; shopMenu = true }, singleLine = true,
+                            label = { Text("Laden") }, placeholder = { Text("z. B. Rewe, Aldi, Wochenmarkt") },
+                            leadingIcon = { Icon(Icons.Outlined.Storefront, null) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(shopMenu && shopOptions.isNotEmpty()) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                        )
+                        ExposedDropdownMenu(shopMenu && shopOptions.isNotEmpty(), { shopMenu = false }) {
+                            shopOptions.forEach { (s, o) ->
+                                DropdownMenuItem({ Text(listOf(s, o).filter { it.isNotBlank() }.joinToString(" · ")) },
+                                    { shop = s; shopPlace = o; shopMenu = false })
+                            }
+                        }
+                    }
+                    val placeOptions = knownShopPlaces(app.data.livePantry)
+                        .filter { shopPlace.isBlank() || it.contains(shopPlace.trim(), true) }
+                        .filterNot { it.equals(shopPlace.trim(), true) }
+                        .take(8)
+                    ExposedDropdownMenuBox(placeMenu && placeOptions.isNotEmpty(), { placeMenu = it }) {
+                        OutlinedTextField(
+                            shopPlace, { shopPlace = it; placeMenu = true }, singleLine = true,
+                            label = { Text("Ort") }, placeholder = { Text("z. B. Augsburg") },
+                            leadingIcon = { Icon(Icons.Outlined.LocationCity, null) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(placeMenu && placeOptions.isNotEmpty()) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                        )
+                        ExposedDropdownMenu(placeMenu && placeOptions.isNotEmpty(), { placeMenu = false }) {
+                            placeOptions.forEach { o -> DropdownMenuItem({ Text(o) }, { shopPlace = o; placeMenu = false }) }
+                        }
+                    }
+
+                    OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz") }, singleLine = true)
 
                     if (!isNew) {
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -523,7 +587,8 @@ private fun UseByCard(p: PantryItem, showHint: Boolean) {
             Icon(if (left <= 0) Icons.Outlined.Warning else Icons.Outlined.Schedule, null, tint = color)
             Spacer(Modifier.width(16.dp))
             Column {
-                Text((if (p.limitedByOpening()) "Aufbrauchen bis " else "Haltbar bis ") + date.format(weekdayFmt),
+                val partial = if (p.limitedByOpening()) null else bestBeforeLong(p.bestBefore)
+                Text((if (p.limitedByOpening()) "Aufbrauchen bis " else "Haltbar bis ") + (partial ?: date.format(weekdayFmt)),
                     style = MaterialTheme.typography.titleSmall)
                 Text(state, style = MaterialTheme.typography.bodyMedium, color = color)
                 if (showHint && p.limitedByOpening()) Text("Richtwert nach dem Öffnen – die Angabe auf der Packung geht vor.",

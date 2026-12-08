@@ -24,6 +24,10 @@ import androidx.compose.ui.unit.dp
 import de.bison.kochbuch.data.ShoppingItem
 import de.bison.kochbuch.food.categoryEmoji
 import de.bison.kochbuch.plan.*
+import de.bison.kochbuch.food.lookupBarcode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 @Composable
@@ -35,6 +39,28 @@ fun ShoppingScreen() {
     val done = items.filter { it.done }
     var editing by remember { mutableStateOf<ShoppingItem?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var barcodeDialog by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    /** Barcode → Open Food Facts → auf die Liste; unbekannt: Namen selbst eintragen (EAN bleibt dran). */
+    fun lookup(code: String) {
+        scope.launch {
+            busy = "Suche Barcode $code …"
+            val f = withContext(Dispatchers.IO) { runCatching { lookupBarcode(code) } }
+            busy = null
+            f.onSuccess { food ->
+                if (food != null) {
+                    app.addShopping(listOf(ShoppingItem(name = food.name, category = food.category, amount = food.quantity,
+                        barcode = food.barcode, brand = food.brand)))
+                    app.toast("„${food.name}“ auf die Einkaufsliste gesetzt")
+                } else {
+                    app.toast("Barcode $code nicht in Open Food Facts – bitte Namen eintippen")
+                    editing = ShoppingItem(barcode = code)
+                }
+            }.onFailure { app.toast("Open Food Facts nicht erreichbar: ${it.message}") }
+        }
+    }
 
     fun fromWeek() {
         val add = missingForWeek(app.data, mondayOf(LocalDate.now()))
@@ -67,8 +93,9 @@ fun ShoppingScreen() {
             }
 
             FoodSearch(if (wide) "Was brauchst du? – z. B. „Milch“, „Tomaten“" else "Artikel hinzufügen …", { f ->
-                app.addShopping(listOf(ShoppingItem(name = f.name, category = f.category, amount = if (f.source == "Open Food Facts") f.quantity else "")))
-            })
+                app.addShopping(listOf(ShoppingItem(name = f.name, category = f.category, amount = if (f.source == "Open Food Facts") f.quantity else "",
+                    barcode = f.barcode, brand = f.brand)))
+            }) { BarcodeButtons(::lookup) { barcodeDialog = true } }
 
             if (items.isEmpty()) EmptyState(
                 Icons.Outlined.ShoppingCart, "Die Einkaufsliste ist leer",
@@ -118,6 +145,8 @@ fun ShoppingScreen() {
     }
 
     editing?.let { e -> ShoppingEditDialog(e) { editing = null } }
+    if (barcodeDialog) BarcodeDialog({ barcodeDialog = false }, ::lookup)
+    busy?.let { BusyDialog(it) }
     if (confirmClear) ConfirmDialog("Erledigte entfernen?", "${done.size} abgehakte Einträge werden von der Liste genommen (nicht in den Vorrat).",
         confirm = "Entfernen", onDismiss = { confirmClear = false }) {
             val ids = done.map { it.id }
@@ -147,7 +176,8 @@ private fun ShoppingRow(item: ShoppingItem, onEdit: () -> Unit) {
                     color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            if (item.fromRecipe.isNotBlank()) Text("für ${item.fromRecipe}", style = MaterialTheme.typography.bodySmall,
+            val sub = listOf(item.brand, item.fromRecipe.ifBlank { null }?.let { "für $it" } ?: "").filter { it.isNotBlank() }.joinToString(" · ")
+            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onEdit) { Icon(Icons.Outlined.Edit, "Bearbeiten", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline) }
@@ -164,15 +194,18 @@ private fun ShoppingEditDialog(item: ShoppingItem, onDismiss: () -> Unit) {
     var amount by remember { mutableStateOf(item.amount) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Eintrag bearbeiten") },
+        title = { Text(if (item.name.isBlank()) "Neuer Eintrag" else "Eintrag bearbeiten") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (item.barcode.isNotBlank()) Text(listOf(item.brand, "EAN ${item.barcode}").filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("Menge") }, singleLine = true, shape = MaterialTheme.shapes.medium)
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Artikel") }, singleLine = true, shape = MaterialTheme.shapes.medium)
             }
         },
         confirmButton = {
-            TextButton({ app.saveShopping(item.copy(name = name.trim(), amount = amount.trim())); onDismiss() }, enabled = name.isNotBlank()) { Text("Speichern") }
+            TextButton({ app.saveShopping(item.copy(name = name.trim(), amount = amount.trim(),
+                category = if (item.name.isBlank()) de.bison.kochbuch.food.guessCategory(name.trim()) else item.category)); onDismiss() }, enabled = name.isNotBlank()) { Text("Speichern") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Abbrechen") } },
     )

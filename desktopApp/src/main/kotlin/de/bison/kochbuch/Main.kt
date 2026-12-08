@@ -241,11 +241,11 @@ private fun runApp() = application {
     val state = remember { AppState(platform, scope) }
     val nav = remember {
         Nav().apply {
-            // Nur für Tests: KOCHBUCH_START=plan | vorrat | einstellungen | rezept:<id> | bearbeiten:<id>
+            // Nur für Tests: KOCHBUCH_START=plan | vorrat | karte | einstellungen | rezept:<id> | bearbeiten:<id>
             val start = System.getenv("KOCHBUCH_START").orEmpty()
             when {
                 start == "plan" -> select(de.bison.kochbuch.ui.Tab.PLAN)
-                start == "vorrat" -> select(de.bison.kochbuch.ui.Tab.VORRAT)
+                start == "vorrat" || start == "karte" -> select(de.bison.kochbuch.ui.Tab.VORRAT)
                 start == "einkauf" -> select(de.bison.kochbuch.ui.Tab.EINKAUF)
                 start == "einstellungen" -> select(de.bison.kochbuch.ui.Tab.EINSTELLUNGEN)
                 start.startsWith("rezept:") -> push(de.bison.kochbuch.ui.Screen.RecipeDetail(start.substringAfter(':')))
