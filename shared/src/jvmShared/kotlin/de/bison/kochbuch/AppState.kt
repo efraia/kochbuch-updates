@@ -154,6 +154,25 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
         d.copy(pantry = d.pantry.filter { it.id != p.id } + p.copy(updatedAt = now()))
     }
 
+    /**
+     * Bestand ändern. Fällt er unter den Mindestbestand, kommt der Artikel auf die Einkaufsliste
+     * (sofern er dort nicht schon offen steht). Rückgabe: true, wenn er auf die Liste gesetzt wurde.
+     */
+    fun setPantryCount(p: PantryItem, count: Int): Boolean {
+        val n = count.coerceAtLeast(0)
+        val item = p.copy(count = n)
+        val add = needsRestock(item) && data.liveShopping.none { !it.done && it.name.trim().equals(p.name.trim(), true) }
+        change { d ->
+            val t = now()
+            d.copy(
+                pantry = d.pantry.filter { it.id != p.id } + item.copy(updatedAt = t),
+                shopping = if (add) d.shopping + ShoppingItem(name = p.name, category = p.category, barcode = p.barcode, brand = p.brand, updatedAt = t)
+                else d.shopping,
+            )
+        }
+        return add
+    }
+
     /** Vorrat speichern; ein Produktbild aus dem Netz wird vorher heruntergeladen und lokal abgelegt. */
     fun savePantryWithImage(p: PantryItem, imageUrl: String?) {
         if (imageUrl.isNullOrBlank() || p.photo.isNotBlank()) { savePantry(p); return }
@@ -193,9 +212,7 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
         change { d ->
             val t = now()
             d.copy(
-                pantry = d.pantry + done.map {
-                    PantryItem(name = it.name, category = it.category, amount = it.amount, barcode = it.barcode, brand = it.brand, updatedAt = t)
-                },
+                pantry = mergeIntoPantry(d.pantry, done, t),
                 shopping = d.shopping.map { s -> if (done.any { it.id == s.id }) s.copy(deleted = true, updatedAt = t) else s },
             )
         }

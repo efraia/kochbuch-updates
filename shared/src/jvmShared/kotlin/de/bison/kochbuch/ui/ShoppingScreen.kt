@@ -55,10 +55,10 @@ fun ShoppingScreen() {
                         barcode = food.barcode, brand = food.brand)))
                     app.toast("„${food.name}“ auf die Einkaufsliste gesetzt")
                 } else {
-                    app.toast("Barcode $code nicht in Open Food Facts – bitte Namen eintippen")
+                    app.toast("Barcode $code in keiner Open-Facts-Datenbank – bitte Namen eintippen")
                     editing = ShoppingItem(barcode = code)
                 }
-            }.onFailure { app.toast("Open Food Facts nicht erreichbar: ${it.message}") }
+            }.onFailure { app.toast("Produktdatenbanken nicht erreichbar: ${it.message}") }
         }
     }
 
@@ -95,7 +95,7 @@ fun ShoppingScreen() {
             FoodSearch(if (wide) "Was brauchst du? – z. B. „Milch“, „Tomaten“" else "Artikel hinzufügen …", { f ->
                 app.addShopping(listOf(ShoppingItem(name = f.name, category = f.category, amount = if (f.source == "Open Food Facts") f.quantity else "",
                     barcode = f.barcode, brand = f.brand)))
-            }) { BarcodeButtons(::lookup) { barcodeDialog = true } }
+            }, household = null) { BarcodeButtons(::lookup) { barcodeDialog = true } }
 
             if (items.isEmpty()) EmptyState(
                 Icons.Outlined.ShoppingCart, "Die Einkaufsliste ist leer",

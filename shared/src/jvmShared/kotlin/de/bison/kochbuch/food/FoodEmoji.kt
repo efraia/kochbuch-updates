@@ -50,11 +50,28 @@ private val EMOJI_RULES: List<Pair<String, String>> = listOf(
     "backpapier" to "📜", "alufolie" to "📜", "folie" to "📜", "beutel" to "🛍️", "babynahrung" to "🍼",
 )
 
+/** Haushaltsartikel – bei Haushalts-Kategorien zuerst geprüft („Körpermilch“ ist keine Milch). */
+private val HOUSEHOLD_EMOJI_RULES: List<Pair<String, String>> = listOf(
+    "spülmaschine" to "🍽️", "spülmittel" to "🧴", "klarspüler" to "🧴", "reiniger" to "🧽", "schwamm" to "🧽", "schwämme" to "🧽",
+    "spültuch" to "🧽", "spültücher" to "🧽", "tücher" to "🧻", "putz" to "🧹", "müllbeutel" to "🗑️", "handschuh" to "🧤",
+    "waschmittel" to "🧺", "waschpulver" to "🧺", "weichspüler" to "🧺", "wäsche" to "🧺", "flecken" to "🧺",
+    "duschgel" to "🧴", "shampoo" to "🧴", "spülung" to "🧴", "lotion" to "🧴", "creme" to "🧴", "seife" to "🧼", "deo" to "🧴",
+    "zahnpasta" to "🪥", "zahnbürste" to "🪥", "zahnseide" to "🪥", "mundspülung" to "🪥", "rasier" to "🪒",
+    "make-up" to "💄", "lippenstift" to "💄", "mascara" to "💄", "nagellack" to "💅", "parfüm" to "🌸",
+    "toilettenpapier" to "🧻", "küchenrolle" to "🧻", "taschentücher" to "🤧", "windel" to "🧷", "binden" to "🩸", "tampon" to "🩸",
+    "batterie" to "🔋", "knopfzelle" to "🔋", "glühbirne" to "💡", "led-lampe" to "💡", "kabel" to "🔌", "steckdose" to "🔌",
+    "katzen" to "🐈", "hunde" to "🐕", "vogelfutter" to "🐦", "fischfutter" to "🐠", "kerze" to "🕯️", "teelicht" to "🕯️",
+    "streichh" to "🔥", "anzünder" to "🔥", "pflaster" to "🩹", "erste-hilfe" to "🩹", "thermometer" to "🌡️", "klebeband" to "📦",
+    "staubsauger" to "🧹", "insekt" to "🦟",
+)
+
 private val CATEGORY_EMOJI = mapOf(
     "Obst" to "🍎", "Gemüse" to "🥕", "Kräuter & Gewürze" to "🌿", "Milch & Käse" to "🧀", "Eier" to "🥚",
     "Fleisch & Wurst" to "🥩", "Fisch" to "🐟", "Brot & Backwaren" to "🍞", "Nudeln, Reis & Getreide" to "🍝",
     "Backzutaten" to "🌾", "Konserven & Gläser" to "🥫", "Öl, Essig & Soßen" to "🫗", "Hülsenfrüchte & Nüsse" to "🥜",
     "Süßes & Snacks" to "🍫", "Getränke" to "🥤", "Tiefkühl" to "🧊", "Sonstiges" to "🛒",
+    "Putz- & Spülmittel" to "🧽", "Wäsche" to "🧺", "Körperpflege" to "🧴", "Kosmetik" to "💄", "Papier & Hygiene" to "🧻",
+    "Küchenbedarf" to "📜", "Batterien & Elektro" to "🔋", "Tierbedarf" to "🐾", "Haushalt sonstiges" to "🏠",
 )
 
 fun categoryEmoji(category: String) = CATEGORY_EMOJI[category] ?: "🛒"
@@ -62,6 +79,8 @@ fun categoryEmoji(category: String) = CATEGORY_EMOJI[category] ?: "🛒"
 /** Passendes Symbol für ein Lebensmittel (Name zuerst, sonst Kategorie). */
 fun foodEmoji(name: String, category: String): String {
     val n = " " + name.lowercase() + " "
-    for ((k, e) in EMOJI_RULES) if (n.contains(k)) return e
+    val household = isHouseholdCategory(category)
+    val rules = if (household) HOUSEHOLD_EMOJI_RULES else EMOJI_RULES + HOUSEHOLD_EMOJI_RULES
+    for ((k, e) in rules) if (n.contains(k)) return e
     return categoryEmoji(category)
 }

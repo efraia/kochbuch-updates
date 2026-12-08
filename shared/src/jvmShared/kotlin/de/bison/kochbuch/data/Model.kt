@@ -50,6 +50,10 @@ data class PantryItem(
     /** Wo gekauft: Laden (z. B. „Rewe“) und Ort (z. B. „Augsburg“), beides frei und optional. */
     val shop: String = "",
     val shopPlace: String = "",
+    /** Wie viele Packungen/Stück vorrätig sind (null = wird nicht gezählt). */
+    val count: Int? = null,
+    /** Mindestbestand: fällt [count] darunter, kommt der Artikel auf die Einkaufsliste (null = aus). */
+    val minCount: Int? = null,
     val note: String = "",
     /** Foto-ID (wie bei Rezepten im Ordner „bilder“), leer = Symbol der Grundliste. */
     val photo: String = "",

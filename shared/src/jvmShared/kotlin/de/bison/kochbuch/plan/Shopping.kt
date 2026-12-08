@@ -44,7 +44,7 @@ fun missingForWeek(data: CookbookData, monday: LocalDate): List<ShoppingItem> {
     return out
 }
 
-fun categoryOrder(c: String) = CATEGORIES.indexOf(c).let { if (it < 0) 99 else it }
+fun categoryOrder(c: String) = de.bison.kochbuch.food.ALL_CATEGORIES.indexOf(c).let { if (it < 0) 99 else it }
 
 fun shoppingAsText(items: List<ShoppingItem>): String = buildString {
     appendLine("Einkaufsliste")

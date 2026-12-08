@@ -23,6 +23,31 @@ val CATEGORIES = listOf(
     "Öl, Essig & Soßen", "Hülsenfrüchte & Nüsse", "Süßes & Snacks", "Getränke", "Tiefkühl", "Sonstiges",
 )
 
+/** Kategorien des Haushaltsvorrats (alles, was man nicht isst). */
+val HOUSEHOLD_CATEGORIES = listOf(
+    "Putz- & Spülmittel", "Wäsche", "Körperpflege", "Kosmetik", "Papier & Hygiene", "Küchenbedarf",
+    "Batterien & Elektro", "Tierbedarf", "Haushalt sonstiges",
+)
+const val HOUSEHOLD_OTHER = "Haushalt sonstiges"
+
+/** Lebensmittel zuerst, dann Haushalt – Reihenfolge für Einkaufsliste und Druck. */
+val ALL_CATEGORIES = CATEGORIES + HOUSEHOLD_CATEGORIES
+
+fun isHouseholdCategory(c: String) = c in HOUSEHOLD_CATEGORIES
+
+/** Grundliste gängiger Haushaltsartikel (offline, ohne Marken). */
+private val HOUSEHOLD_RAW = mapOf(
+    "Putz- & Spülmittel" to "Spülmittel,Spülmaschinentabs,Klarspüler,Spülmaschinensalz,Maschinenpfleger,Allzweckreiniger,Glasreiniger,Badreiniger,WC-Reiniger,WC-Steine,Entkalker,Essigreiniger,Scheuermilch,Backofenreiniger,Bodenreiniger,Holzpflege,Edelstahlpflege,Rohrreiniger,Desinfektionsmittel,Schwämme,Spültücher,Mikrofasertücher,Putzlappen,Gummihandschuhe,Spülbürste,Müllbeutel,Biomüllbeutel",
+    "Wäsche" to "Waschmittel,Colorwaschmittel,Feinwaschmittel,Wollwaschmittel,Waschpulver,Waschmittel-Caps,Weichspüler,Fleckenentferner,Gallseife,Hygienespüler,Farbfangtücher,Wäschestärke,Entkalker für Waschmaschine,Waschmaschinenreiniger,Wäscheklammern",
+    "Körperpflege" to "Duschgel,Shampoo,Spülung,Haarkur,Seife,Flüssigseife,Zahnpasta,Zahnbürste,Zahnseide,Mundspülung,Deo,Bodylotion,Handcreme,Gesichtscreme,Sonnencreme,Lippenpflege,Rasierschaum,Rasierklingen,Rasierer,Haargel,Haarspray,Wattepads,Wattestäbchen,Nagelfeile,Babyöl",
+    "Kosmetik" to "Make-up,Puder,Mascara,Lippenstift,Nagellack,Nagellackentferner,Abschminktücher,Mizellenwasser,Parfüm,Haarfarbe",
+    "Papier & Hygiene" to "Toilettenpapier,Küchenrolle,Taschentücher,Servietten,Feuchttücher,Damenbinden,Tampons,Slipeinlagen,Windeln,Feuchtes Toilettenpapier,Kosmetiktücher",
+    "Küchenbedarf" to "Backpapier,Alufolie,Frischhaltefolie,Gefrierbeutel,Butterbrotpapier,Muffinförmchen,Zahnstocher,Grillanzünder,Streichhölzer,Kerzen,Teelichter,Kaffeefilter,Entkalker für Kaffeemaschine",
+    "Batterien & Elektro" to "Batterien AA,Batterien AAA,Knopfzellen,9-Volt-Batterie,Glühbirne,LED-Lampe,Verlängerungskabel,Mehrfachsteckdose,Ladekabel",
+    "Tierbedarf" to "Katzenfutter,Hundefutter,Katzenstreu,Leckerlis,Vogelfutter,Fischfutter,Kotbeutel",
+    "Haushalt sonstiges" to "Klebeband,Pflaster,Erste-Hilfe-Set,Fieberthermometer,Schuhcreme,Nähgarn,Sekundenkleber,Staubsaugerbeutel,Luftfilter,Insektenspray,Mottenschutz,Duftkerze,Raumduft",
+)
+
 /** Grundliste gängiger Lebensmittel (offline, ohne Marken). */
 private val STAPLES_RAW = mapOf(
     "Obst" to "Apfel,Banane,Birne,Orange,Mandarine,Zitrone,Limette,Grapefruit,Weintrauben,Erdbeeren,Himbeeren,Heidelbeeren,Brombeeren,Johannisbeeren,Kirschen,Pflaumen,Zwetschgen,Aprikosen,Pfirsich,Nektarine,Mango,Ananas,Kiwi,Melone,Wassermelone,Granatapfel,Avocado,Rhabarber,Feigen,Datteln,Rosinen,Cranberries (getrocknet),Kokosnuss",
@@ -41,18 +66,21 @@ private val STAPLES_RAW = mapOf(
     "Süßes & Snacks" to "Kekse,Chips,Salzstangen,Gummibärchen,Schokoriegel,Popcorn,Cracker,Studentenfutter,Müsliriegel,Eiscreme",
     "Getränke" to "Wasser,Mineralwasser,Apfelsaft,Orangensaft,Kaffee,Kaffeebohnen,Tee schwarz,Tee grün,Kräutertee,Kakao,Bier,Weißwein,Rotwein,Sekt,Cola,Limonade",
     "Tiefkühl" to "TK-Erbsen,TK-Spinat,TK-Brokkoli,TK-Beeren,TK-Gemüsemischung,TK-Kräuter,TK-Pommes,TK-Pizza,TK-Fischstäbchen,TK-Garnelen,TK-Blätterteig,TK-Hähnchen",
-    "Sonstiges" to "Brühwürfel,Hefeflocken,Semmelknödel,Kartoffelpüree-Pulver,Instantnudeln,Babynahrung,Backpapier,Alufolie,Frischhaltefolie,Gefrierbeutel",
+    "Sonstiges" to "Brühwürfel,Hefeflocken,Semmelknödel,Kartoffelpüree-Pulver,Instantnudeln,Babynahrung",
 )
 
-val STAPLES: List<Food> = STAPLES_RAW.flatMap { (cat, names) -> names.split(',').map { Food(it.trim(), cat) } }
+val STAPLES: List<Food> = (STAPLES_RAW + HOUSEHOLD_RAW).flatMap { (cat, names) -> names.split(',').map { Food(it.trim(), cat) } }
 
 private fun norm(s: String) = s.lowercase().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
 
-/** Offline-Suche in der Grundliste (Anfang des Worts zählt mehr als irgendwo im Wort). */
-fun searchStaples(q: String, limit: Int = 12): List<Food> {
+/**
+ * Offline-Suche in der Grundliste (Anfang des Worts zählt mehr als irgendwo im Wort).
+ * [household]: true = nur Haushalt, false = nur Lebensmittel, null = beides.
+ */
+fun searchStaples(q: String, limit: Int = 12, household: Boolean? = null): List<Food> {
     val n = norm(q.trim())
     if (n.isEmpty()) return emptyList()
-    return STAPLES.mapNotNull { f ->
+    return STAPLES.filter { household == null || isHouseholdCategory(it.category) == household }.mapNotNull { f ->
         val name = norm(f.name)
         val score = when {
             name == n -> 0
@@ -66,15 +94,38 @@ fun searchStaples(q: String, limit: Int = 12): List<Food> {
 }
 
 /** Kategorie aus der Grundliste raten (für Einträge, die nur einen Namen haben). */
-fun guessCategory(name: String): String {
+fun guessCategory(name: String, fallback: String = "Sonstiges"): String {
     val n = norm(name)
     STAPLES.firstOrNull { norm(it.name) == n }?.let { return it.category }
-    return STAPLES.firstOrNull { n.contains(norm(it.name)) && it.name.length >= 4 }?.category ?: "Sonstiges"
+    return STAPLES.filter { n.contains(norm(it.name)) && it.name.length >= 4 }.maxByOrNull { it.name.length }?.category ?: fallback
 }
 
 // ---------------------------------------------------------------- Open Food Facts
 
-private const val OFF_UA = "Kochbuch-App/0.1 (privates Projekt)"
+private const val OFF_UA = "Kochbuch-App/0.6 (privates Projekt)"
+
+/** Die Open-…-Facts-Datenbanken; alle haben dieselbe Schnittstelle. */
+enum class FactsDb(val host: String, val label: String, val household: Boolean) {
+    FOOD("world.openfoodfacts.org", "Open Food Facts", false),
+    BEAUTY("world.openbeautyfacts.org", "Open Beauty Facts", true),
+    PRODUCTS("world.openproductsfacts.org", "Open Products Facts", true),
+}
+
+/** Haushaltsartikel: erst am Namen erkennen, sonst an den Kategorie-Stichworten der Datenbank. */
+private fun householdCategory(db: FactsDb, name: String, tags: List<String>): String {
+    guessCategory(name, "").takeIf { isHouseholdCategory(it) }?.let { return it }
+    val t = tags.joinToString(" ")
+    return when {
+        "make-up" in t || "makeup" in t || "lipstick" in t || "nail" in t || "mascara" in t || "perfume" in t -> "Kosmetik"
+        "laundry" in t || "detergent" in t && "dish" !in t -> "Wäsche"
+        "dish" in t || "cleaning" in t || "cleaner" in t -> "Putz- & Spülmittel"
+        "toilet-paper" in t || "tissues" in t || "diapers" in t || "sanitary" in t || "menstrual" in t -> "Papier & Hygiene"
+        "batter" in t || "light-bulbs" in t || "electronics" in t -> "Batterien & Elektro"
+        "pet" in t -> "Tierbedarf"
+        db == FactsDb.BEAUTY || "hygiene" in t || "shower" in t || "shampoo" in t || "toothpaste" in t || "deodorant" in t -> "Körperpflege"
+        else -> HOUSEHOLD_OTHER
+    }
+}
 
 private fun offCategory(tags: List<String>): String {
     val t = tags.joinToString(" ")
@@ -105,26 +156,67 @@ private fun JsonElement?.s(): String = when (this) {
     else -> ""
 }
 
-private fun offGet(url: String): JsonObject =
+private fun offGet(url: String, label: String = "Open Food Facts"): JsonObject =
     http.newCall(Request.Builder().url(url).header("User-Agent", OFF_UA).build()).execute().use { r ->
-        if (!r.isSuccessful) throw java.io.IOException("Open Food Facts: HTTP ${r.code}")
+        if (!r.isSuccessful) throw java.io.IOException("$label: HTTP ${r.code}")
         Json.parseToJsonElement(r.body!!.string()).jsonObject
     }
 
-/** Produkt per Barcode (EAN) aus Open Food Facts. */
-fun lookupBarcode(code: String): Food? {
-    val c = code.filter { it.isDigit() }
-    if (c.isEmpty()) return null
-    val o = offGet("https://world.openfoodfacts.org/api/v2/product/$c.json?fields=product_name,product_name_de,generic_name_de,brands,quantity,categories_tags,image_front_url,image_front_small_url")
-    if (o["status"]?.jsonPrimitive?.intOrNull != 1) return null
-    val p = o["product"]?.jsonObject ?: return null
+/** Ein Produkt aus einer der Datenbanken → Food (Kategorie passend zur Datenbank). */
+private fun productToFood(db: FactsDb, p: JsonObject, code: String): Food? {
     val name = p["product_name_de"].s().ifBlank { p["product_name"].s() }.ifBlank { p["generic_name_de"].s() }
     val tags = (p["categories_tags"] as? JsonArray)?.map { it.s() } ?: emptyList()
+    val n = name.ifBlank { "Produkt $code" }
     return Food(
-        name = name.ifBlank { "Produkt $c" }, category = offCategory(tags),
-        brand = p["brands"].s(), quantity = p["quantity"].s(), barcode = c, source = "Open Food Facts",
+        name = n, category = if (db.household) householdCategory(db, n, tags) else offCategory(tags),
+        brand = p["brands"].s(), quantity = p["quantity"].s(), barcode = code, source = db.label,
         imageUrl = p["image_front_url"].s().ifBlank { p["image_front_small_url"].s() },
     )
+}
+
+private const val PRODUCT_FIELDS = "code,product_name,product_name_de,generic_name_de,brands,quantity,categories_tags,image_front_url,image_front_small_url"
+
+/**
+ * Produkt per Barcode (EAN): nacheinander in Open Food, Beauty und Products Facts.
+ * [householdFirst] = Haushaltsdatenbanken zuerst fragen (im Haushaltsvorrat).
+ * Fehler einer einzelnen Datenbank werden übergangen; nur wenn keine erreichbar ist, kommt die Ausnahme.
+ */
+fun lookupBarcode(code: String, householdFirst: Boolean = false): Food? {
+    val c = code.filter { it.isDigit() }
+    if (c.isEmpty()) return null
+    val order = if (householdFirst) listOf(FactsDb.BEAUTY, FactsDb.PRODUCTS, FactsDb.FOOD) else FactsDb.entries
+    var error: Exception? = null
+    var reached = false
+    for (db in order) {
+        val o = try { offGet("https://${db.host}/api/v2/product/$c.json?fields=$PRODUCT_FIELDS", db.label) }
+        catch (e: Exception) { error = e; continue }
+        reached = true
+        if (o["status"]?.jsonPrimitive?.intOrNull != 1) continue
+        val p = o["product"]?.jsonObject ?: continue
+        return productToFood(db, p, c)
+    }
+    if (!reached && error != null) throw error
+    return null
+}
+
+/** Textsuche in Open Beauty Facts und Open Products Facts (Haushaltsartikel). */
+fun searchHousehold(q: String, limit: Int = 8): List<Food> {
+    var error: Exception? = null
+    val out = listOf(FactsDb.BEAUTY, FactsDb.PRODUCTS).flatMap { db ->
+        val url = "https://${db.host}/cgi/search.pl".toHttpUrl().newBuilder()
+            .addQueryParameter("search_terms", q.trim()).addQueryParameter("search_simple", "1")
+            .addQueryParameter("action", "process").addQueryParameter("json", "1")
+            .addQueryParameter("page_size", limit.toString()).addQueryParameter("fields", PRODUCT_FIELDS)
+            .build().toString()
+        val o = try { offGet(url, db.label) } catch (e: Exception) { error = e; return@flatMap emptyList() }
+        (o["products"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val p = e.jsonObject
+            if (p["product_name_de"].s().isBlank() && p["product_name"].s().isBlank()) return@mapNotNull null
+            productToFood(db, p, p["code"].s())
+        }
+    }
+    if (out.isEmpty() && error != null) throw error!!
+    return out.distinctBy { it.barcode.ifBlank { it.name } }
 }
 
 /** Volltextsuche in Open Food Facts (Markenprodukte). */

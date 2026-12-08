@@ -60,12 +60,38 @@ class PantryUiTest {
         // 2) Open Food Facts (Produktfoto wird nach dem Speichern geladen)
         if (System.getenv("KOCHBUCH_UI_NETZ") == "1") {
             onNode(hasSetTextAction()).performTextInput("Haferflocken")
-            waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("Bauck", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            onAllNodesWithText("Bauck", substring = true)[0].performClick()
+            waitUntil(timeoutMillis = 15_000) { onAllNodesWithText("wurzener", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("wurzener", substring = true, ignoreCase = true)[0].performClick()
             waitForIdle()
             onNodeWithText("Speichern").performClick()
             waitUntil(timeoutMillis = 20_000) { state.data.livePantry.any { it.photo.isNotBlank() } }
             assertTrue(state.data.livePantry.any { it.name.contains("Hafer") && it.photo.isNotBlank() })
         }
+    }
+
+    /** Haushalt: „−“ auf der Kachel unter den Mindestbestand → Artikel steht auf der Einkaufsliste. */
+    @Test fun haushaltMindestbestand() = runComposeUiTest {
+        val dir = Files.createTempDirectory("ui").toFile()
+        lateinit var state: AppState
+        val nav = Nav().apply { select(Tab.VORRAT) }
+        setContent {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            state = androidx.compose.runtime.remember { AppState(TestPlatform(dir), scope) }
+            App(state, nav)
+        }
+        waitForIdle()
+        state.savePantry(de.bison.kochbuch.data.PantryItem(name = "Spülmittel", category = "Putz- & Spülmittel", count = 1, minCount = 1))
+        onNodeWithText("Haushalt").performClick()
+        waitForIdle()
+        onNodeWithText("1 / min 1").assertExists()
+        onNodeWithContentDescription("Einen weniger").performClick()
+        waitForIdle()
+        assertEquals(0, state.data.livePantry.single().count)
+        assertTrue(state.data.liveShopping.any { it.name == "Spülmittel" && !it.done })
+        // nochmal einkaufen → Bestand wieder 1, kein zweiter Eintrag
+        state.saveShopping(state.data.liveShopping.single().copy(done = true))
+        state.moveDoneToPantry()
+        waitForIdle()
+        assertEquals(1, state.data.livePantry.single().count)
     }
 }

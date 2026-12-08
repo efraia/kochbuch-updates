@@ -3,7 +3,7 @@ package de.bison.kochbuch.food
 import de.bison.kochbuch.data.PantryItem
 
 /** Vorschläge für Lagerorte; eigene Orte kommen aus den vorhandenen Vorräten dazu. */
-val DEFAULT_LOCATIONS = listOf("Kühlschrank", "Gefrierschrank", "Vorratsschrank", "Gewürzregal", "Keller")
+val DEFAULT_LOCATIONS = listOf("Kühlschrank", "Gefrierschrank", "Vorratsschrank", "Gewürzregal", "Keller", "Bad", "Unter der Spüle", "Putzschrank", "Abstellraum")
 
 /** Naheliegender Lagerort für eine Kategorie (nur Vorschlag beim Anlegen). */
 fun defaultLocation(category: String): String = when (category) {
@@ -11,6 +11,11 @@ fun defaultLocation(category: String): String = when (category) {
     "Tiefkühl" -> "Gefrierschrank"
     "Kräuter & Gewürze" -> "Gewürzregal"
     "Obst", "Gemüse", "Sonstiges" -> ""
+    "Körperpflege", "Kosmetik", "Papier & Hygiene" -> "Bad"
+    "Putz- & Spülmittel" -> "Unter der Spüle"
+    "Wäsche" -> "Putzschrank"
+    "Küchenbedarf" -> "Küche"
+    "Batterien & Elektro", "Tierbedarf", "Haushalt sonstiges" -> "Abstellraum"
     else -> "Vorratsschrank"
 }
 
