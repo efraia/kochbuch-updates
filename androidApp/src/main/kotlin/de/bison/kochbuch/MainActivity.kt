@@ -20,6 +20,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
@@ -81,12 +82,16 @@ class MainActivity : ComponentActivity(), Platform {
                 .collect { backCallback.isEnabled = it }
         }
         handleShareIntent(intent)
+        handleReminderIntent(intent)
+        // Nach Update oder Wiederherstellung sicherstellen, dass die tägliche Prüfung eingeplant ist
+        if (state.settings.remindExpiry) ExpiryWorker.schedule(this)
         setContent { App(state, nav) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShareIntent(intent)
+        handleReminderIntent(intent)
     }
 
     override fun onPause() {
@@ -99,6 +104,13 @@ class MainActivity : ComponentActivity(), Platform {
         // Beim Zurückkehren in die App den Stand vom PC holen
         if (resumedOnce && state.settings.autoSync && state.settings.syncMode != SyncMode.AUS) state.sync(quiet = true)
         resumedOnce = true
+    }
+
+    /** Auf die Ablauf-Benachrichtigung getippt → Vorrat zeigen. */
+    private fun handleReminderIntent(i: Intent?) {
+        if (i?.getBooleanExtra(ExpiryWorker.EXTRA_PANTRY, false) != true) return
+        i.removeExtra(ExpiryWorker.EXTRA_PANTRY)
+        nav.select(Tab.VORRAT)
     }
 
     private fun handleShareIntent(i: Intent?) {
@@ -195,6 +207,36 @@ class MainActivity : ComponentActivity(), Platform {
                     startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                 }
             }
+        }
+    }
+
+    override val canRemind = true
+    override suspend fun setReminders(on: Boolean): Boolean {
+        if (!on) { ExpiryWorker.cancel(this); return true }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            val d = CompletableDeferred<Boolean>().also { permResult = it }
+            permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            d.await()
+        }
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            state.message = "Benachrichtigungen sind für das Kochbuch gesperrt"
+            state.messageAction = "Einstellungen" to {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+            return false
+        }
+        ExpiryWorker.schedule(this)
+        return true
+    }
+
+    override fun checkRemindersNow() {
+        state.flushNow()
+        lifecycleScope.launch {
+            if (!setReminders(true)) return@launch // inzwischen gesperrt
+            val n = withContext(Dispatchers.IO) { ExpiryWorker.check(applicationContext, force = true) }
+            if (n == 0) state.toast("In den nächsten Tagen läuft nichts ab")
         }
     }
 

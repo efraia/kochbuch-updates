@@ -49,6 +49,12 @@ interface Platform {
     fun keepScreenOn(on: Boolean) {}
     /** Für welches System Updates gesucht werden; null = diese Installation kann sich nicht selbst aktualisieren. */
     val updateTarget: de.bison.kochbuch.update.UpdateTarget? get() = null
+    /** Benachrichtigungen über ablaufende Vorräte (nur Android). */
+    val canRemind: Boolean get() = false
+    /** Fragt bei Bedarf nach der Erlaubnis und schaltet die tägliche Prüfung ein/aus. false = nicht erlaubt. */
+    suspend fun setReminders(on: Boolean): Boolean = false
+    /** Sofort zeigen, was gerade abläuft – auch schon Gemeldetes. */
+    fun checkRemindersNow() {}
     /** Ordner für heruntergeladene Updates. */
     val updateDir: File get() = File(storageDir, "updates")
     /**

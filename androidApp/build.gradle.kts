@@ -36,6 +36,7 @@ dependencies {
     implementation(project(":shared"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.work:work-runtime:2.11.2")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("org.jetbrains.compose.ui:ui:1.12.2")
     implementation("org.jetbrains.compose.runtime:runtime:1.12.2")

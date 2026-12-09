@@ -140,6 +140,29 @@ fun SettingsScreen() {
                 }
             }
 
+            if (app.platform.canRemind) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text("Erinnerungen", style = MaterialTheme.typography.titleLarge)
+                SwitchRow("Benachrichtigen, wenn etwas abläuft", "Vormittags, einmal vorher und einmal am letzten Tag", s.remindExpiry) { on ->
+                    scope.launch { if (app.platform.setReminders(on)) app.updateSettings(app.settings.copy(remindExpiry = on)) }
+                }
+                if (s.remindExpiry) {
+                    val leads = listOf(1 to "1 Tag", 3 to "3 Tage", 7 to "7 Tage")
+                    Text("Wie lange vorher?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        leads.forEachIndexed { i, (d, label) ->
+                            SegmentedButton(
+                                selected = s.remindDays == d, onClick = { app.updateSettings(s.copy(remindDays = d)) },
+                                shape = SegmentedButtonDefaults.itemShape(i, leads.size),
+                            ) { Text(label) }
+                        }
+                    }
+                    OutlinedButton({ app.platform.checkRemindersNow() }) {
+                        Icon(Icons.Outlined.Notifications, null); Spacer(Modifier.width(8.dp)); Text("Jetzt prüfen")
+                    }
+                }
+            }
+
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Wochenplan", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(

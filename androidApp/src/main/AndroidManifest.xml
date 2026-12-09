@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Erinnerung an ablaufende Vorräte -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Updates aus dem Familien-Update-Ordner installieren -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
