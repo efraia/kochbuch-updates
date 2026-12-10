@@ -42,9 +42,9 @@ fun needsRestock(p: PantryItem, pantry: List<PantryItem>): Boolean {
 
 /** Vorlage für eine weitere Packung: ohne MHD und Öffnung. Ein Artikel mit Bestand 0 wird stattdessen wieder aufgefüllt. */
 fun newPack(p: PantryItem, packs: List<PantryItem>): PantryItem {
-    packs.firstOrNull { it.count == 0 }?.let { return it.copy(count = 1, bestBefore = "", openedAt = "", openDays = null) }
+    packs.firstOrNull { it.count == 0 }?.let { return it.copy(count = 1, bestBefore = "", openedAt = "", openDays = null, boughtAt = "") }
     return p.copy(
-        id = newId(), bestBefore = "", openedAt = "", openDays = null, note = "", deleted = false, archivedAt = null,
+        id = newId(), bestBefore = "", openedAt = "", openDays = null, boughtAt = "", note = "", deleted = false, archivedAt = null,
         count = if (p.count != null) 1 else null,
         // eine angebrochene Packung kann schon weniger enthalten
         amount = packs.firstOrNull { it.openedAt.isBlank() && it.amount.isNotBlank() }?.amount ?: p.amount,

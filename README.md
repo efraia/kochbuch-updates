@@ -38,6 +38,7 @@ Die Einstellungen (inkl. Passwort) bleiben auf dem Gerät und werden nicht synch
 - Rezepte von Hand, aus einem Link (schema.org/JSON-LD und Fallbacks) oder aus einem Foto (Texterkennung)
 - Kochmodus: Zutaten abhaken, ein Schritt pro Seite in großer Schrift, Display bleibt an
 - Wochenplan mit Einkaufsliste (fehlende Zutaten), Teilen und Drucken
+- REWE-eBon (PDF) einlesen: hakt die Einkaufsliste ab und legt die Artikel mit Laden und Kaufdatum in den Vorrat
 - Vorratsschrank mit Grundliste und Open Food Facts (Suche, Barcode), Mindesthaltbarkeit,
   „geöffnet am“ mit Richtwerten, Lagerorte – Inhalt je Lagerort zum Ausdrucken für die Schranktür
 - Vorrat als Regale: je Lagerort ein Schrank, Artikel stehen auf Brettern (am PC auch als Tabelle)
@@ -61,11 +62,13 @@ Die Einstellungen (inkl. Passwort) bleiben auf dem Gerät und werden nicht synch
 - **kotlinx.serialization und kotlinx.coroutines** – Datenformat (JSON) und Hintergrundaufgaben
 - **OkHttp** – Netzwerk und Abgleich per WebDAV
 - **jsoup** – Rezepte aus Webseiten lesen
+- **Apache PDFBox und PdfBox-Android** – Text aus Kassenbon-PDFs lesen (Apache-2.0)
 - **AndroidX (CameraX, WorkManager, ExifInterface)** – Kamera, Erinnerungen und Foto-Ausrichtung auf Android
 - **Google ML Kit** – Barcode- und Texterkennung, direkt auf dem Handy
 
 ### Weitere Bausteine
 - **zxing-wasm und zxing-cpp** – Barcode-Erkennung im Browser (MIT, Apache-2.0)
+- **pdf.js** – Text aus Kassenbon-PDFs im Browser lesen (Mozilla, Apache-2.0)
 - **Inter** – Schrift am PC und im Browser, falls installiert
 
 ### Daten und Dienste

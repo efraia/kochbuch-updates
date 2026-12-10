@@ -45,6 +45,8 @@ dependencies {
     // Barcode + Texterkennung: gebündelte Modelle, funktionieren ohne Google-Play-Dienste
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Text aus Kassenbon-PDFs
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     val camerax = "1.7.0"
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")

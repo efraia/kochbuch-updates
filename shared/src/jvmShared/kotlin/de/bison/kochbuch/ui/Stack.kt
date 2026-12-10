@@ -73,7 +73,7 @@ private fun PackRow(p: PantryItem, showPlace: Boolean, onEdit: (PantryItem) -> U
                 val detail = packDetail(p)
                 if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium,
                     color = if (left == null || left > 7) cs.onSurfaceVariant else if (left <= 0) cs.error else StatusColors.warn)
-                val more = listOfNotNull(p.amount.ifBlank { null }, if (showPlace) p.location.ifBlank { NO_LOCATION } else null, p.note.ifBlank { null }).joinToString(" · ")
+                val more = listOfNotNull(p.amount.ifBlank { null }, if (showPlace) p.location.ifBlank { NO_LOCATION } else null, p.boughtAt.ifBlank { null }?.let { "gekauft am ${formatBestBefore(it)}" }, p.note.ifBlank { null }).joinToString(" · ")
                 if (more.isNotEmpty()) Text(more, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Outlined.Edit, "Bearbeiten", tint = cs.outline, modifier = Modifier.size(20.dp))

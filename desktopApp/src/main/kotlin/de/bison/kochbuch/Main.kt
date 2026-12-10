@@ -192,6 +192,16 @@ class DesktopPlatform : Platform {
         files.filter { it.isFile }.map { it.readBytes() }
     }
 
+    override suspend fun pickPdf(): ByteArray? = withContext(Dispatchers.IO) {
+        val file = if (has("zenity")) {
+            val (code, out) = run("zenity", "--file-selection", "--title=Kassenbon (PDF) wählen", "--file-filter=PDF | *.pdf *.PDF")
+            if (code == 0) out.trim().ifBlank { null }?.let(::File) else null
+        } else FileDialog(null as Frame?, "Kassenbon (PDF) wählen", FileDialog.LOAD).apply { isVisible = true }.files.firstOrNull()
+        file?.takeIf { it.isFile }?.readBytes()
+    }
+
+    override fun pdfText(pdf: ByteArray): String = desktopPdfText(pdf)
+
     override suspend fun pickFolder(): String? = withContext(Dispatchers.IO) {
         if (has("zenity")) {
             val (code, out) = run("zenity", "--file-selection", "--directory", "--title=Sync-Ordner wählen")

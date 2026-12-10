@@ -747,6 +747,7 @@ private fun PantryEditDialog(e: Editing, onMore: (PantryItem) -> Unit, onSplit: 
 
                     // Gekauft bei
                     Text("Gekauft bei", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                    if (initial.boughtAt.isNotBlank()) Text("Gekauft am ${formatBestBefore(initial.boughtAt)} (laut Kassenbon)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val shopOptions = knownShops(app.data.livePantry)
                         .filter { (s, o) -> shop.isBlank() || s.contains(shop.trim(), true) }
                         .filterNot { (s, o) -> s.equals(shop.trim(), true) && o.equals(shopPlace.trim(), true) }

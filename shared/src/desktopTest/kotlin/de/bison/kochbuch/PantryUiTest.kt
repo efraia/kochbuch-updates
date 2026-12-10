@@ -23,6 +23,9 @@ class TestPlatform(override val storageDir: File) : Platform {
         org.jetbrains.skia.Image.makeFromEncoded(bytes).encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG, 85)!!.bytes
     }.getOrNull()
     override suspend fun pickImages(): List<ByteArray> = emptyList()
+    var pdf: ByteArray? = null
+    override suspend fun pickPdf(): ByteArray? = pdf
+    override fun pdfText(pdf: ByteArray): String = desktopPdfText(pdf)
     override fun shareText(subject: String, text: String): String? = null
     override fun printHtml(title: String, html: String) {}
     override fun openUrl(url: String) {}

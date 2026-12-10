@@ -50,6 +50,8 @@ data class PantryItem(
     /** Wo gekauft: Laden (z. B. „Rewe“) und Ort (z. B. „Augsburg“), beides frei und optional. */
     val shop: String = "",
     val shopPlace: String = "",
+    /** Gekauft am (ISO-Datum, vom Kassenbon) oder leer. */
+    val boughtAt: String = "",
     /** Wie viele Packungen/Stück vorrätig sind (null = wird nicht gezählt). */
     val count: Int? = null,
     /** Mindestbestand: fällt [count] darunter, kommt der Artikel auf die Einkaufsliste (null = aus). */
@@ -94,6 +96,26 @@ data class ShoppingItem(
     override val deleted: Boolean = false,
 ) : Synced
 
+/** Gelernt vom Kassenbon: so heißt [raw] im Kochbuch; [skip] = kommt nicht in den Vorrat. */
+@Serializable
+data class ReceiptName(
+    override val id: String = "",
+    val raw: String = "",
+    val name: String = "",
+    val category: String = "Sonstiges",
+    val skip: Boolean = false,
+    override val updatedAt: Long = now(),
+    override val deleted: Boolean = false,
+) : Synced
+
+/** Schon übernommener Kassenbon (nur die Nummer, damit er nicht doppelt gezählt wird). */
+@Serializable
+data class ReceiptDone(
+    override val id: String = "",
+    override val updatedAt: Long = now(),
+    override val deleted: Boolean = false,
+) : Synced
+
 @Serializable
 data class CookbookData(
     val format: Int = 1,
@@ -101,6 +123,8 @@ data class CookbookData(
     val pantry: List<PantryItem> = emptyList(),
     val plan: List<PlanEntry> = emptyList(),
     val shopping: List<ShoppingItem> = emptyList(),
+    val receiptNames: List<ReceiptName> = emptyList(),
+    val receipts: List<ReceiptDone> = emptyList(),
 ) {
     val liveShopping get() = shopping.filter { !it.deleted }
     val liveRecipes get() = recipes.filter { !it.deleted }

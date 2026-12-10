@@ -41,6 +41,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
+            <!-- REWE-eBon (PDF) aus der E-Mail teilen → Einkaufsliste und Vorrat -->
+            <intent-filter android:label="Kassenbon übernehmen">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
         </activity>
         <activity android:name=".ScannerActivity" android:exported="false" android:theme="@style/Theme.Kochbuch" />
         <provider

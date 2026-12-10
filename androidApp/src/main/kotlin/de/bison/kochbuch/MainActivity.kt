@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity(), Platform {
     private val pickLauncher = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) {
         pickResult?.complete(it)
     }
+    private var pdfResult: CompletableDeferred<Uri?>? = null
+    private val pdfLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { pdfResult?.complete(it) }
     private var photoResult: CompletableDeferred<Boolean>? = null
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { photoResult?.complete(it) }
     private var permResult: CompletableDeferred<Boolean>? = null
@@ -125,6 +127,10 @@ class MainActivity : ComponentActivity(), Platform {
                 } else if (i.type?.startsWith("image/") == true) {
                     val uri = i.parcelableUri(Intent.EXTRA_STREAM) ?: return
                     readUris(listOf(uri))
+                } else if (i.type == "application/pdf") {
+                    val uri = i.parcelableUri(Intent.EXTRA_STREAM) ?: return
+                    nav.select(Tab.EINKAUF)
+                    lifecycleScope.launch { readPdf(uri)?.let(state::readReceipt) ?: state.toast("Die PDF lässt sich nicht öffnen") }
                 }
             }
             Intent.ACTION_SEND_MULTIPLE -> {
@@ -195,6 +201,18 @@ class MainActivity : ComponentActivity(), Platform {
             uris.mapNotNull { u -> runCatching { contentResolver.openInputStream(u)?.use { it.readBytes() } }.getOrNull() }
         }
     }
+
+    private suspend fun readPdf(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+    }
+
+    override suspend fun pickPdf(): ByteArray? {
+        val d = CompletableDeferred<Uri?>().also { pdfResult = it }
+        pdfLauncher.launch(arrayOf("application/pdf"))
+        return readPdf(d.await() ?: return null)
+    }
+
+    override fun pdfText(pdf: ByteArray): String = androidPdfText(applicationContext, pdf)
 
     private suspend fun ensureCamera(): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return true

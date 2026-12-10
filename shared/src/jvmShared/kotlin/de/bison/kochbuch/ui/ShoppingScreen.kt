@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -71,6 +72,7 @@ fun ShoppingScreen() {
         if (add.isEmpty()) app.toast("Für die Rezepte dieser Woche fehlt nichts")
         else { app.addShopping(add); app.toast("${add.size} Zutaten aus dem Wochenplan hinzugefügt") }
     }
+    fun receipt() { scope.launch { app.platform.pickPdf()?.let(app::readReceipt) } }
     fun share() = app.platform.shareText("Einkaufsliste", shoppingAsText(items))?.let(app::toast)
     fun print() = app.platform.printHtml("Einkaufsliste", shoppingAsHtml(items))
     fun toPantry() { val n = app.moveDoneToPantry(); if (n > 0) app.toast("$n Einkäufe in den Vorrat gelegt") }
@@ -84,6 +86,7 @@ fun ShoppingScreen() {
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (wide) PageHeader("Einkaufsliste", if (items.isEmpty()) "Noch leer" else "${open.size} offen · ${done.size} erledigt") {
                 PillButton("Aus Wochenplan", Icons.Outlined.CalendarMonth, ::fromWeek)
+                PillButton("REWE-Bon", Icons.AutoMirrored.Outlined.ReceiptLong, ::receipt)
                 PillButton(if (app.platform.isAndroid) "Teilen" else "Kopieren", Icons.Outlined.Share, ::share, enabled = open.isNotEmpty())
                 PillButton("Drucken", Icons.Outlined.Print, ::print, enabled = open.isNotEmpty())
             } else {
@@ -95,8 +98,10 @@ fun ShoppingScreen() {
                     IconButton(::share, enabled = open.isNotEmpty()) { Icon(Icons.Outlined.Share, "Teilen") }
                     IconButton(::print, enabled = open.isNotEmpty()) { Icon(Icons.Outlined.Print, "Drucken") }
                 }
-                AssistChip(::fromWeek, { Text("Fehlendes aus dem Wochenplan") }, shape = CircleShape,
-                    leadingIcon = { Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp)) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(::fromWeek, { Text("Aus Wochenplan") }, shape = CircleShape, leadingIcon = { Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp)) })
+                    AssistChip(::receipt, { Text("REWE-Bon") }, shape = CircleShape, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, null, Modifier.size(18.dp)) })
+                }
             }
 
             FoodSearch(if (wide) "Was brauchst du? – z. B. „Milch“, „Tomaten“" else "Artikel hinzufügen …", { f ->
@@ -165,6 +170,7 @@ fun ShoppingScreen() {
     }
 
     editing?.let { e -> ShoppingEditDialog(e) { editing = null } }
+    app.receipt?.let { r -> ReceiptDialog(r) { app.receipt = null } }
     if (barcodeDialog) BarcodeDialog({ barcodeDialog = false }, ::lookup)
     busy?.let { BusyDialog(it) }
     if (confirmClear) ConfirmDialog("Erledigte entfernen?", "${done.size} abgehakte Einträge werden von der Liste genommen (nicht in den Vorrat).",

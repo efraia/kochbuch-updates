@@ -20,11 +20,13 @@ object Credits {
             Entry("kotlinx.serialization und kotlinx.coroutines", "Datenformat (JSON) und Hintergrundaufgaben"),
             Entry("OkHttp", "Netzwerk und Abgleich per WebDAV"),
             Entry("jsoup", "Rezepte aus Webseiten lesen"),
+            Entry("Apache PDFBox und PdfBox-Android", "Text aus Kassenbon-PDFs lesen (Apache-2.0)"),
             Entry("AndroidX (CameraX, WorkManager, ExifInterface)", "Kamera, Erinnerungen und Foto-Ausrichtung auf Android"),
             Entry("Google ML Kit", "Barcode- und Texterkennung, direkt auf dem Handy"),
         )),
         Group("Weitere Bausteine", listOf(
             Entry("zxing-wasm und zxing-cpp", "Barcode-Erkennung im Browser (MIT, Apache-2.0)"),
+            Entry("pdf.js", "Text aus Kassenbon-PDFs im Browser lesen (Mozilla, Apache-2.0)"),
             Entry("Inter", "Schrift am PC und im Browser, falls installiert"),
         )),
         Group("Daten und Dienste", listOf(

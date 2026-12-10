@@ -34,4 +34,6 @@ fun merge(local: CookbookData, remote: CookbookData): CookbookData = CookbookDat
     pantry = keepArchived(mergeLists(local.pantry, remote.pantry), local.pantry),
     plan = mergeLists(local.plan, remote.plan),
     shopping = mergeLists(local.shopping, remote.shopping),
+    receiptNames = mergeLists(local.receiptNames, remote.receiptNames),
+    receipts = mergeLists(local.receipts, remote.receipts),
 )

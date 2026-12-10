@@ -10,7 +10,7 @@ JDK_ZIP=$CACHE/dl/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip
 JDK_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/$(basename "$JDK_ZIP")"
 JDK_SHA=bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2
 # Muss exakt zur Linux-JDK-Version passen (jlink nimmt nur gleiche Builds)
-MODULES=java.base,java.datatransfer,java.xml,java.prefs,java.desktop,java.logging,java.net.http,jdk.crypto.ec
+MODULES=java.base,java.datatransfer,java.xml,java.prefs,java.desktop,java.logging,java.net.http,jdk.crypto.ec,jdk.unsupported
 
 mkdir -p "$CACHE/dl"
 [ -f "$JDK_ZIP" ] || curl -fsSL -o "$JDK_ZIP" "$JDK_URL"

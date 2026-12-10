@@ -60,7 +60,11 @@ kotlin {
         val androidMain by getting { dependsOn(jvmShared) }
         val desktopMain by getting {
             dependsOn(jvmShared)
-            dependencies { implementation(if (forWindows) compose.desktop.windows_x64 else compose.desktop.currentOs) }
+            dependencies {
+                implementation(if (forWindows) compose.desktop.windows_x64 else compose.desktop.currentOs)
+                // Text aus Kassenbon-PDFs (Android: pdfbox-android)
+                implementation("org.apache.pdfbox:pdfbox:3.0.8")
+            }
         }
         val desktopTest by getting {
             dependencies {

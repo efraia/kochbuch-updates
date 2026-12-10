@@ -19,7 +19,7 @@ compose.desktop {
         nativeDistributions {
             packageName = "Kochbuch"
             packageVersion = providers.gradleProperty("kochbuch.version").get()
-            modules("java.net.http", "java.desktop", "jdk.crypto.ec")
+            modules("java.net.http", "java.desktop", "java.logging", "java.xml", "jdk.crypto.ec", "jdk.unsupported")
         }
     }
 }

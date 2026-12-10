@@ -1,5 +1,8 @@
 package de.bison.kochbuch
 
+import de.bison.kochbuch.importer.Receipt
+import de.bison.kochbuch.importer.ReceiptPick
+import de.bison.kochbuch.importer.parseReceipt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +28,9 @@ interface Platform {
     /** Beliebiges Bild → JPEG, lange Kante höchstens [maxSize] Pixel, Drehung korrigiert. */
     fun toJpeg(bytes: ByteArray, maxSize: Int = 1600): ByteArray?
     suspend fun pickImages(): List<ByteArray>
+    /** PDF wählen (Kassenbon) und ihren Text auslesen, Zeile für Zeile. */
+    suspend fun pickPdf(): ByteArray? = null
+    fun pdfText(pdf: ByteArray): String? = null
     /** Foto mit der Kamera aufnehmen (nur Android). */
     suspend fun takePhoto(): ByteArray? = null
     val canTakePhoto: Boolean get() = false
@@ -84,6 +90,8 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
     /** Per „Teilen“ von außen hereingereichte Links / Bilder (Android). */
     var pendingSharedUrl by mutableStateOf<String?>(null)
     var pendingSharedImages by mutableStateOf<List<ByteArray>>(emptyList())
+    /** Gelesener Kassenbon, der gerade geprüft wird. */
+    var receipt by mutableStateOf<Receipt?>(null)
 
     /** Fehler in Hintergrund-Aufgaben: protokollieren und melden statt abstürzen. */
     val safe = CoroutineExceptionHandler { _, e ->
@@ -203,22 +211,51 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
         }
     }
 
-    /** Vorrat (und Einkaufsliste) ändern, mit „Rückgängig“. [message] bekommt die Zahl geänderter Vorräte und neuer Einkäufe. */
+    /** Vorrat, Einkaufsliste und Bons ändern, mit „Rückgängig“. [message] bekommt die Zahl geänderter Vorräte und neuer Einkäufe. */
     private fun undoable(f: (CookbookData) -> CookbookData, message: (Int, Int) -> String) {
         val before = data
         change(f)
-        val old = before.pantry.associateBy { it.id }
-        val touched = data.pantry.filter { old[it.id] != it }.map { it.id }.toSet()
-        val added = data.shopping.map { it.id }.toSet() - before.shopping.map { it.id }.toSet()
-        if (touched.isEmpty()) return
-        toastUndo(message(touched.size, added.size)) {
+        val after = data
+        if (after.pantry == before.pantry && after.shopping == before.shopping && after.receipts == before.receipts) return
+        /** Geändertes zurück auf den alten Stand, neu Dazugekommenes wieder weg. */
+        fun <T : Synced> List<T>.back(old: List<T>, new: List<T>, stamp: (T, Boolean) -> T): List<T> {
+            val o = old.associateBy { it.id }
+            val touched = new.filter { o[it.id] != it }.map { it.id }.toSet()
+            return map { x -> if (x.id !in touched) x else o[x.id]?.let { stamp(it, it.deleted) } ?: stamp(x, true) }
+        }
+        val had = before.shopping.map { it.id }.toSet()
+        toastUndo(message(after.pantry.count { it !in before.pantry }, after.shopping.count { it.id !in had })) {
             change { d ->
                 val t = now()
                 d.copy(
-                    pantry = d.pantry.map { p -> if (p.id in touched) old[p.id]?.copy(updatedAt = t) ?: p else p },
-                    shopping = d.shopping.map { s -> if (s.id in added) s.copy(deleted = true, updatedAt = t) else s },
+                    pantry = d.pantry.back(before.pantry, after.pantry) { p, del -> p.copy(deleted = del, updatedAt = t) },
+                    shopping = d.shopping.back(before.shopping, after.shopping) { s, del -> s.copy(deleted = del, updatedAt = t) },
+                    receiptNames = d.receiptNames.back(before.receiptNames, after.receiptNames) { n, del -> n.copy(deleted = del, updatedAt = t) },
+                    receipts = d.receipts.back(before.receipts, after.receipts) { r, del -> r.copy(deleted = del, updatedAt = t) },
                 )
             }
+        }
+    }
+
+    /** PDF eines Kassenbons lesen; bei Erfolg öffnet sich die Auswahl. */
+    fun readReceipt(pdf: ByteArray) {
+        scope.launch(safe) {
+            val text = withContext(Dispatchers.IO) { runCatching { platform.pdfText(pdf) }.onFailure { logError("Kassenbon", it) }.getOrNull() }
+            val r = text?.let(::parseReceipt)
+            when {
+                r != null -> receipt = r
+                text == null -> toast("Diese PDF lässt sich nicht lesen")
+                text.isBlank() -> toast("In der PDF steht kein Text – bitte den digitalen eBon nehmen, kein Foto oder Scan")
+                else -> toast("Das sieht nicht nach einem REWE-eBon aus")
+            }
+        }
+    }
+
+    fun applyReceipt(r: Receipt, picks: List<ReceiptPick>) {
+        val n = picks.count { it.on }
+        val off = picks.mapNotNull { it.shopId }.distinct().size
+        undoable({ de.bison.kochbuch.importer.applyReceipt(it, r, picks) }) { _, _ ->
+            "$n Artikel in den Vorrat gelegt" + if (off > 0) ", $off von der Einkaufsliste genommen" else ""
         }
     }
 
