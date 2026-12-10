@@ -51,4 +51,12 @@ class EtagTest {
         assertEquals("\"abc\"", de.bison.kochbuch.sync.strongEtag("\"abc\""))
         assertEquals("", de.bison.kochbuch.sync.strongEtag(null))
     }
+
+    @Test fun unbekannteKategorienVerschwindenNicht() {
+        val text = de.bison.kochbuch.plan.shoppingAsText(listOf(
+            de.bison.kochbuch.data.ShoppingItem(name = "Alpha", category = "Neu A"),
+            de.bison.kochbuch.data.ShoppingItem(name = "Beta", category = "Neu B"),
+        ))
+        assertTrue("Alpha" in text && "Beta" in text && "Neu A" in text, text)
+    }
 }

@@ -211,7 +211,7 @@ fun PantryScreen() {
         filter!!.startsWith("ort:") -> filter!!.removePrefix("ort:").let { o -> all.filter { it.location.trim().equals(o, true) } }
         else -> all.filter { it.category == filter }
     }
-    val grouped = shown.groupBy { it.category }.toSortedMap(compareBy { ALL_CATEGORIES.indexOf(it).let { i -> if (i < 0) 99 else i } })
+    val grouped = shown.groupBy { it.category }.toSortedMap(de.bison.kochbuch.plan.byCategory)
     val cats = all.map { it.category }.distinct().sortedBy { ALL_CATEGORIES.indexOf(it) }
     val hasShops = everything.any { it.shop.isNotBlank() || it.shopPlace.isNotBlank() }
 

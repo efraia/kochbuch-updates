@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -34,7 +36,8 @@ import java.time.LocalDate
 fun ShoppingScreen() {
     val app = LocalApp.current
     val wide = LocalWide.current
-    val pc = LocalPc.current
+    // PC: eine durchgehende Liste statt Kacheln nebeneinander (auch im schmaleren Fenster)
+    val list = wide && !app.platform.isAndroid
     val items = app.data.liveShopping
     val open = items.filter { !it.done }
     val done = items.filter { it.done }
@@ -73,9 +76,10 @@ fun ShoppingScreen() {
     fun toPantry() { val n = app.moveDoneToPantry(); if (n > 0) app.toast("$n Einkäufe in den Vorrat gelegt") }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (wide) sidePadding(maxWidth, max = if (pc) MAX_PC else 1100.dp, min = if (pc) 28.dp else 32.dp) else 16.dp
+        val side = if (wide) sidePadding(maxWidth, max = if (list) 880.dp else 1100.dp, min = if (list) 28.dp else 32.dp) else 16.dp
         val scroll = rememberScrollState()
-        val columns = if (pc && maxWidth >= 1300.dp) 3 else if (wide) 2 else 1
+        val columns = if (wide) 2 else 1
+        val amounts = items.any { it.amount.isNotBlank() }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = side).padding(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (wide) PageHeader("Einkaufsliste", if (items.isEmpty()) "Noch leer" else "${open.size} offen · ${done.size} erledigt") {
@@ -105,9 +109,22 @@ fun ShoppingScreen() {
                 "Tippe oben ein, was du brauchst, oder hol dir mit „Aus Wochenplan“ alle Zutaten, die für die geplanten Gerichte noch fehlen.",
             )
 
-            val groups = open.groupBy { it.category }.toSortedMap(compareBy(::categoryOrder))
+            val groups = open.groupBy { it.category }.toSortedMap(byCategory)
             val groupList = groups.entries.toList()
-            if (groupList.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (list && groupList.isNotEmpty()) SectionCard(Modifier.fillMaxWidth(), padding = 12.dp) {
+                groupList.forEachIndexed { i, (cat, entries) ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = if (i > 0) 14.dp else 4.dp, bottom = 4.dp).semantics { heading() },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(categoryEmoji(cat), style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.width(8.dp))
+                        Text(cat, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("${entries.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    entries.forEach { e -> key(e.id) { ShoppingLine(e, amounts) { editing = e } } }
+                }
+            } else if (groupList.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 for (c in 0 until columns) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         groupList.filterIndexed { i, _ -> i % columns == c }.forEach { (cat, list) ->
@@ -141,7 +158,7 @@ fun ShoppingScreen() {
                     }
                     TextButton({ confirmClear = true }) { Text("Entfernen", color = MaterialTheme.colorScheme.error) }
                 }
-                done.forEach { ShoppingRow(it) { editing = it } }
+                done.forEach { e -> key(e.id) { if (list) ShoppingLine(e, amounts) { editing = e } else ShoppingRow(e) { editing = e } } }
             }
         }
         PageScrollbar(scroll)
@@ -155,6 +172,42 @@ fun ShoppingScreen() {
             val ids = done.map { it.id }
             app.deleteShopping(ids); app.toastUndo("${ids.size} erledigte Einträge entfernt") { app.restore(ids) }
         }
+}
+
+/** Zeile der PC-Liste: Haken, Menge, Artikel und Herkunft in festen Spalten. */
+@Composable
+private fun ShoppingLine(item: ShoppingItem, amounts: Boolean, onEdit: () -> Unit) {
+    val app = LocalApp.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+            .toggleable(item.done, role = Role.Checkbox) { app.saveShopping(item.copy(done = it)) }.pointerHoverIcon(PointerIcon.Hand)
+            .heightIn(min = 40.dp).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(item.done, onCheckedChange = null)
+        if (amounts) Text(item.amount, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium,
+            color = if (item.done) muted else MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(item.name, Modifier.weight(1.4f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textDecoration = if (item.done) TextDecoration.LineThrough else null,
+            color = if (item.done) muted else MaterialTheme.colorScheme.onSurface)
+        Text(shoppingSource(item), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = muted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row { ShoppingActions(item, Modifier.size(40.dp), onEdit) }
+    }
+}
+
+/** Marke und Rezept, für das etwas gebraucht wird. */
+private fun shoppingSource(item: ShoppingItem) =
+    listOf(item.brand, if (item.fromRecipe.isBlank()) "" else "für ${item.fromRecipe}").filter { it.isNotBlank() }.joinToString(" · ")
+
+@Composable
+private fun ShoppingActions(item: ShoppingItem, modifier: Modifier = Modifier, onEdit: () -> Unit) {
+    val app = LocalApp.current
+    IconButton(onEdit, modifier) { Icon(Icons.Outlined.Edit, "Bearbeiten", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline) }
+    IconButton({ app.deleteShopping(listOf(item.id)); app.toastUndo("„${item.name}“ entfernt") { app.restore(listOf(item.id)) } }, modifier) {
+        Icon(Icons.Outlined.Close, "Entfernen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+    }
 }
 
 @Composable
@@ -179,14 +232,11 @@ private fun ShoppingRow(item: ShoppingItem, onEdit: () -> Unit) {
                     color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            val sub = listOf(item.brand, item.fromRecipe.ifBlank { null }?.let { "für $it" } ?: "").filter { it.isNotBlank() }.joinToString(" · ")
+            val sub = shoppingSource(item)
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onEdit) { Icon(Icons.Outlined.Edit, "Bearbeiten", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline) }
-        IconButton({ app.deleteShopping(listOf(item.id)); app.toastUndo("„${item.name}“ entfernt") { app.restore(listOf(item.id)) } }) {
-            Icon(Icons.Outlined.Close, "Entfernen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
-        }
+        ShoppingActions(item, onEdit = onEdit)
     }
 }
 

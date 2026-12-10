@@ -319,7 +319,7 @@ tr.blank td { height: 30px; }
         append("<div class=\"count muted\">${inPlace.size} Lebensmittel</div></header>")
         if (inPlace.isEmpty()) append("<p class=\"empty\">Hier ist gerade nichts eingetragen.</p>")
         append("<table><thead><tr><th>Lebensmittel</th><th class=\"amount\">Menge</th><th class=\"date\">Haltbar bis</th></tr></thead><tbody>")
-        val byCat = inPlace.groupBy { it.category }.toSortedMap(compareBy { de.bison.kochbuch.food.ALL_CATEGORIES.indexOf(it).let { i -> if (i < 0) 99 else i } })
+        val byCat = inPlace.groupBy { it.category }.toSortedMap(byCategory)
         for ((cat, list) in byCat) {
             if (byCat.size > 1) append("<tr class=\"cat\"><td colspan=\"3\">${esc(cat)}</td></tr>")
             for (p in list.sortedWith(compareBy({ it.useBy() ?: LocalDate.MAX }, { it.name.lowercase() }))) {

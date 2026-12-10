@@ -46,9 +46,12 @@ fun missingForWeek(data: CookbookData, monday: LocalDate): List<ShoppingItem> {
 
 fun categoryOrder(c: String) = de.bison.kochbuch.food.ALL_CATEGORIES.indexOf(c).let { if (it < 0) 99 else it }
 
+/** Für toSortedMap: unbekannte Kategorien nach Namen trennen, sonst gelten sie als gleich und Einträge verschwinden. */
+val byCategory: Comparator<String> = compareBy<String>(::categoryOrder).thenBy { it }
+
 fun shoppingAsText(items: List<ShoppingItem>): String = buildString {
     appendLine("Einkaufsliste")
-    items.filter { !it.done }.groupBy { it.category }.toSortedMap(compareBy(::categoryOrder)).forEach { (cat, list) ->
+    items.filter { !it.done }.groupBy { it.category }.toSortedMap(byCategory).forEach { (cat, list) ->
         appendLine(); appendLine(cat)
         list.forEach { appendLine("☐ " + listOf(it.amount, it.name).filter(String::isNotBlank).joinToString(" ")) }
     }
@@ -63,7 +66,7 @@ h1{font-size:22px} h2{font-size:14px;text-transform:uppercase;letter-spacing:.05
 .cols{columns:2;column-gap:32px} .grp{break-inside:avoid} li{list-style:none;padding:4px 0;border-bottom:1px solid #eee;font-size:14px}
 ul{padding:0;margin:0} .amt{color:#666;display:inline-block;min-width:70px} @media print{.noprint{display:none}}</style></head><body>
 <p class="noprint"><button onclick="window.print()">Drucken</button></p><h1>Einkaufsliste</h1><div class="cols">""")
-    items.filter { !it.done }.groupBy { it.category }.toSortedMap(compareBy(::categoryOrder)).forEach { (cat, list) ->
+    items.filter { !it.done }.groupBy { it.category }.toSortedMap(byCategory).forEach { (cat, list) ->
         append("<div class=\"grp\"><h2>${esc(cat)}</h2><ul>")
         list.forEach { append("<li>☐ <span class=\"amt\">${esc(it.amount)}</span>${esc(it.name)}</li>") }
         append("</ul></div>")
