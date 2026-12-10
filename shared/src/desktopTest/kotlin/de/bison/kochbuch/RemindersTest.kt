@@ -42,6 +42,26 @@ class RemindersTest {
     }
 
     @Test
+    fun einmalAmTagAbAcht() {
+        val dir = java.nio.file.Files.createTempDirectory("erinnerung").toFile()
+        try {
+            val store = de.bison.kochbuch.data.Store(dir)
+            store.saveData(CookbookData(pantry = listOf(item("Milch", "2026-12-12"))))
+            var shown = 0; var works = true
+            fun run(h: Int, d: LocalDate = today, force: Boolean = false) =
+                runReminderCheck(dir, force, d.atTime(h, 5)) { if (works) shown++; works }
+            assertEquals(0, run(9)) // ausgeschaltet
+            store.saveSettings(de.bison.kochbuch.data.Settings(remindExpiry = true))
+            assertEquals(0, run(7))
+            works = false; assertEquals(-1, run(8)); works = true // gescheitert → nächster Lauf holt nach
+            assertEquals(1, run(10)); assertEquals(0, run(12)); assertEquals(0, run(8, today.plusDays(1)))
+            assertEquals(1, run(12, today.plusDays(1), force = true))
+            assertEquals(1, run(8, today.plusDays(3)))
+            assertEquals(3, shown)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun monatsgenauUndAufraeumen() {
         assertEquals(1, due(item("Nudeln", "2026-12"), day = LocalDate.of(2026, 12, 31)).size)
         assertEquals(setOf("a|x|bald"), pruneNotified(setOf("a|x|bald", "weg|x|bald"), CookbookData(pantry = listOf(item("a", "")))))

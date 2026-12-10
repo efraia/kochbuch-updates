@@ -37,6 +37,7 @@ fun PlanScreen() {
     val app = LocalApp.current
     val nav = LocalNav.current
     val wide = LocalWide.current
+    val pc = LocalPc.current
     var monday by remember { mutableStateOf(mondayOf(LocalDate.now())) }
     var addFor by remember { mutableStateOf<LocalDate?>(null) }
     var withShopping by remember { mutableStateOf(true) }
@@ -67,10 +68,13 @@ fun PlanScreen() {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (wide) sidePadding(maxWidth, max = 1400.dp, min = 32.dp) else 16.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 48.dp)) {
+        val side = if (wide) sidePadding(maxWidth, max = if (pc) MAX_PC else 1400.dp, min = if (pc) 28.dp else 32.dp) else 16.dp
+        // Am PC reichen die Tage bis zum unteren Fensterrand
+        val dayHeight = if (pc) (maxHeight - 206.dp).coerceAtLeast(340.dp) else 340.dp
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = side).padding(bottom = if (pc) 24.dp else 48.dp)) {
             if (wide) {
-                PageHeader("Wochenplan", "Plane deine Gerichte – und schick fehlende Zutaten direkt auf die Einkaufsliste.") {
+                PageHeader("Wochenplan", if (pc) "Gerichte planen, Fehlendes einkaufen" else "Plane deine Gerichte – und schick fehlende Zutaten direkt auf die Einkaufsliste.") {
                     PillButton(if (app.platform.isAndroid) "Teilen" else "Kopieren", Icons.Outlined.Share, ::share)
                     PillButton("Drucken", Icons.Outlined.Print, ::print)
                     PillButton("Fehlendes einkaufen", Icons.Outlined.AddShoppingCart, ::toShopping, primary = true)
@@ -86,7 +90,8 @@ fun PlanScreen() {
             // Handy: Wochenwechsel als eigene volle Zeile, damit er auch bei großer Schrift ganz sichtbar bleibt
             if (!wide) weekSwitcher(Modifier.fillMaxWidth().padding(top = 8.dp))
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                // In einer rollbaren Zeile bekäme der Wochentitel (weight) keine Breite
+                Modifier.fillMaxWidth().then(if (wide) Modifier else Modifier.horizontalScroll(rememberScrollState())).padding(vertical = if (pc) 0.dp else 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (wide) weekSwitcher(Modifier)
@@ -100,7 +105,7 @@ fun PlanScreen() {
             if (wide) {
                 // Kalender: sieben Spalten
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                    days.forEach { d -> DayColumn(d, d == today, slots, Modifier.weight(1f).heightIn(min = 340.dp)) { addFor = d } }
+                    days.forEach { d -> DayColumn(d, d == today, slots, Modifier.weight(1f).heightIn(min = dayHeight)) { addFor = d } }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -108,6 +113,7 @@ fun PlanScreen() {
                 }
             }
         }
+        PageScrollbar(scroll)
     }
     addFor?.let { d -> AddPlanEntryDialog(d, slots) { addFor = null } }
 }

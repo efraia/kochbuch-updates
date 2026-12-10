@@ -12,10 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import de.bison.kochbuch.data.Store
 import de.bison.kochbuch.food.*
-import java.time.LocalDate
-import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 
 /**
@@ -43,30 +40,12 @@ class ExpiryWorker(context: Context, params: WorkerParameters) : Worker(context,
             WorkManager.getInstance(context).cancelUniqueWork(WORK)
         }
 
-        /** [force]: sofort und auch schon Gemeldetes zeigen („Jetzt prüfen“). Rückgabe: Zahl der gemeldeten Vorräte. */
-        @Synchronized
-        fun check(context: Context, force: Boolean): Int {
-            val store = Store(context.filesDir)
-            val settings = store.loadSettings()
-            val states = ReminderStore(context.filesDir)
-            val state = states.load()
-            val today = LocalDate.now()
-            if (!force) {
-                if (!settings.remindExpiry || state.lastDay == today.toString() || LocalTime.now().hour < REMIND_FROM_HOUR) return 0
-                // Gesperrt → nichts als gemeldet abhaken
-                if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return 0
-            }
-            val data = loadForReminders(store, settings)
-            val due = dueReminders(data, settings.remindDays, if (force) emptySet() else state.notified, today)
-            if (due.isNotEmpty()) show(context, due)
-            states.save(ReminderState(
-                if (force) state.lastDay else today.toString(),
-                pruneNotified(state.notified, data) + due.map { it.key },
-            ))
-            return due.size
+        fun check(context: Context, force: Boolean): Int = runReminderCheck(context.filesDir, force) { due ->
+            // Gesperrt → nichts als gemeldet abhaken
+            NotificationManagerCompat.from(context).areNotificationsEnabled().also { if (it) show(context, due) }
         }
 
-        @SuppressLint("MissingPermission") // Aufrufer prüfen areNotificationsEnabled; sonst zeigt Android einfach nichts
+        @SuppressLint("MissingPermission") // check() prüft areNotificationsEnabled
         private fun show(context: Context, due: List<ExpiryReminder>) {
             val nm = NotificationManagerCompat.from(context)
             nm.createNotificationChannel(

@@ -13,3 +13,6 @@ packaging/signing/
 packaging/release/
 # Gespeicherte fremde Webseiten (Urheberrecht) – nur lokal für Tests
 shared/src/desktopTest/resources/*.html
+
+# Website: eigenes, privates Repo (kochbuch-web), liegt nur lokal in diesem Ordner
+/web/

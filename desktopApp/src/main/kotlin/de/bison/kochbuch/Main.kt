@@ -1,13 +1,10 @@
 package de.bison.kochbuch
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.window.Window
@@ -15,6 +12,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import de.bison.kochbuch.ui.App
 import de.bison.kochbuch.ui.Nav
+import de.bison.kochbuch.ui.handleShortcut
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.*
@@ -27,7 +25,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
+internal val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
 /** Linux: wartet auf das Ende der App, ersetzt den Installationsordner aus dem Archiv und startet neu. */
 private const val LINUX_UPDATE_SH = """#!/bin/sh
@@ -77,6 +75,7 @@ class DesktopPlatform : Platform {
         )
     ).also { it.mkdirs() }
     override val isAndroid = false
+    override val scrollbars get() = DesktopScrollbars
 
     private fun has(cmd: String) = !isWindows &&
         System.getenv("PATH").orEmpty().split(File.pathSeparatorChar).any { File(it, cmd).canExecute() }
@@ -121,6 +120,13 @@ class DesktopPlatform : Platform {
         Thread.sleep(500)
         kotlin.system.exitProcess(0)
     }
+
+    // ------------------------------------------------------------------ Ablauf-Erinnerungen (DesktopReminders.kt)
+    override val canRemind: Boolean get() = installDir != null
+    override suspend fun setReminders(on: Boolean): Boolean = withContext(Dispatchers.IO) {
+        installDir?.let { runCatching { DesktopReminders.schedule(it, storageDir, on) }.getOrDefault(false) } ?: false
+    }
+    override suspend fun checkRemindersNow(): Int = withContext(Dispatchers.IO) { DesktopReminders.check(storageDir, force = true) }
 
     private fun scaled(img: Image, maxSize: Int): Image {
         val longSide = max(img.width, img.height)
@@ -224,13 +230,18 @@ class DesktopPlatform : Platform {
     }
 }
 
-fun main() {
+fun main(args: Array<String>) {
     // Unerwartete Fehler in ~/.local/share/kochbuch/fehler.log festhalten
     val log = File(DesktopPlatform().storageDir, "fehler.log")
     val previous = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { t, e ->
         runCatching { log.appendText("${java.time.LocalDateTime.now()} [${t.name}] ${e.stackTraceToString()}\n") }
         previous?.uncaughtException(t, e)
+    }
+    // Aufruf durch den Zeitplan: nur prüfen und melden, kein Fenster
+    if (DesktopReminders.ARG in args) {
+        DesktopReminders.check(DesktopPlatform().storageDir, force = false)
+        kotlin.system.exitProcess(0)
     }
     runApp()
 }
@@ -254,10 +265,18 @@ private fun runApp() = application {
             }
         }
     }
-    val windowState = rememberWindowState(width = 1280.dp, height = 860.dp)
+    // Fenstergröße vom letzten Mal (Position überlässt die App dem Fenstermanager)
+    val sizeFile = remember { File(platform.storageDir, "fenster.txt") }
+    val lastSize = remember {
+        runCatching { sizeFile.readText().trim().split('x').map(String::toInt) }.getOrNull()?.takeIf { it.size == 2 && it[0] in 480..8000 && it[1] in 480..8000 }
+    }
+    val windowState = rememberWindowState(width = (lastSize?.get(0) ?: 1280).dp, height = (lastSize?.get(1) ?: 860).dp)
     Window(
         onCloseRequest = {
             state.flushNow()
+            if (windowState.placement == androidx.compose.ui.window.WindowPlacement.Floating) runCatching {
+                sizeFile.writeText("${windowState.size.width.value.toInt()}x${windowState.size.height.value.toInt()}")
+            }
             exitApplication()
         },
         title = "Kochbuch",
@@ -268,9 +287,10 @@ private fun runApp() = application {
             }
         },
         onPreviewKeyEvent = { e ->
-            if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) nav.back() else false
+            handleShortcut(e, state, nav)
         },
     ) {
+        LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(420, 480) }
         // Nur für Tests: KOCHBUCH_HANDY=1 zeigt die Handy-Ansicht in 412 dp Breite
         if (System.getenv("KOCHBUCH_HANDY") == "1") androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier.width(412.dp)

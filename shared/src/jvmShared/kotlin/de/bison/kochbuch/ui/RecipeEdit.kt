@@ -67,6 +67,12 @@ fun RecipeEditScreen(initial: Recipe, isNew: Boolean) {
         if (isNew) nav.replace(Screen.RecipeDetail(r.id)) else nav.pop()
     }
 
+    val currentSave by rememberUpdatedState(::save)
+    DisposableEffect(Unit) {
+        nav.saveAction = { currentSave() }
+        onDispose { nav.saveAction = null }
+    }
+
     fun addImages(list: List<ByteArray>) {
         if (list.isEmpty()) return
         busy = true

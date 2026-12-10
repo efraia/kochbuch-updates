@@ -231,14 +231,7 @@ class MainActivity : ComponentActivity(), Platform {
         return true
     }
 
-    override fun checkRemindersNow() {
-        state.flushNow()
-        lifecycleScope.launch {
-            if (!setReminders(true)) return@launch // inzwischen gesperrt
-            val n = withContext(Dispatchers.IO) { ExpiryWorker.check(applicationContext, force = true) }
-            if (n == 0) state.toast("In den nächsten Tagen läuft nichts ab")
-        }
-    }
+    override suspend fun checkRemindersNow(): Int = withContext(Dispatchers.IO) { ExpiryWorker.check(applicationContext, force = true) }
 
     override val supportsDynamicColor get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     override fun dynamicColorScheme(dark: Boolean): ColorScheme? = when {

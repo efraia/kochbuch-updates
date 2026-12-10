@@ -59,6 +59,10 @@ class Nav {
     fun select(t: Tab) { tab = t; stack.clear() }
     /** Wird statt „zurück“ aufgerufen, z. B. um ungespeicherte Änderungen abzufragen. */
     var backOverride: (() -> Unit)? = null
+    /** Strg+S: wird vom Rezept-Editor gesetzt. */
+    var saveAction: (() -> Unit)? = null
+    /** Strg+F: das Suchfeld der aktuellen Seite holt sich den Cursor. */
+    var searchRequested by mutableStateOf(false)
     /** true, wenn etwas zum Zurückgehen da war. */
     fun back(): Boolean = when {
         backOverride != null -> { backOverride!!.invoke(); true }
@@ -77,6 +81,8 @@ val LocalRail = staticCompositionLocalOf { false }
 /** Material-3-Fenstergrößen: ab „medium“ Navigationsleiste links, ab „expanded“ breites Inhaltslayout. */
 private val MEDIUM = 600.dp
 private val WIDE = 840.dp
+/** PC-App: ab hier Seitenleiste mit Beschriftung und PC-Layout. */
+private val PC = 1000.dp
 
 @Composable
 fun App(state: AppState, nav: Nav) {
@@ -104,8 +110,9 @@ fun App(state: AppState, nav: Nav) {
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             val wide = maxWidth >= WIDE
             val rail = maxWidth >= MEDIUM
+            val pc = maxWidth >= PC && !state.platform.isAndroid
             val cooking = nav.top is Screen.Cooking
-            CompositionLocalProvider(LocalApp provides state, LocalNav provides nav, LocalWide provides wide, LocalRail provides (rail && !cooking)) {
+            CompositionLocalProvider(LocalApp provides state, LocalNav provides nav, LocalWide provides wide, LocalPc provides pc, LocalRail provides (rail && !cooking)) {
                 if (rail) {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbar) }, containerColor = MaterialTheme.colorScheme.background,
@@ -113,7 +120,7 @@ fun App(state: AppState, nav: Nav) {
                     ) { pad ->
                         Row(Modifier.padding(pad).fillMaxSize()) {
                             // Im Kochmodus zählt nur das Rezept – keine Navigation
-                            if (!cooking) KochbuchRail(nav)
+                            if (!cooking) { if (pc) KochbuchSidebar(nav) else KochbuchRail(nav) }
                             Box(Modifier.weight(1f).fillMaxHeight()) { Content(nav) }
                         }
                     }
@@ -190,7 +197,7 @@ private fun KochbuchRail(nav: Nav) {
                     }
                 },
                 label = {
-                    Text(if (t == Tab.PLAN) "Plan" else t.label, maxLines = 1, softWrap = false,
+                    Text(when (t) { Tab.PLAN -> "Plan"; Tab.EINSTELLUNGEN -> "Mehr"; else -> t.label }, maxLines = 1, softWrap = false,
                         autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize))
                 },
             )

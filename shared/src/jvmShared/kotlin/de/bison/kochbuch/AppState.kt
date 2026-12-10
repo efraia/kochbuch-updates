@@ -45,16 +45,18 @@ interface Platform {
     val supportsDynamicColor: Boolean get() = false
     /** Symbole der Systemleisten passend zum gewählten Hell/Dunkel-Modus färben. */
     fun applySystemBars(dark: Boolean) {}
+    /** Sichtbare Rollbalken (nur Desktop). */
+    val scrollbars: de.bison.kochbuch.ui.Scrollbars? get() = null
     /** Bildschirm nicht ausgehen lassen (Kochmodus). */
     fun keepScreenOn(on: Boolean) {}
     /** Für welches System Updates gesucht werden; null = diese Installation kann sich nicht selbst aktualisieren. */
     val updateTarget: de.bison.kochbuch.update.UpdateTarget? get() = null
-    /** Benachrichtigungen über ablaufende Vorräte (nur Android). */
+    /** Benachrichtigungen über ablaufende Vorräte (Android und installierte PC-App). */
     val canRemind: Boolean get() = false
     /** Fragt bei Bedarf nach der Erlaubnis und schaltet die tägliche Prüfung ein/aus. false = nicht erlaubt. */
     suspend fun setReminders(on: Boolean): Boolean = false
-    /** Sofort zeigen, was gerade abläuft – auch schon Gemeldetes. */
-    fun checkRemindersNow() {}
+    /** Sofort zeigen, was gerade abläuft – auch schon Gemeldetes. Rückgabe wie runReminderCheck. */
+    suspend fun checkRemindersNow(): Int = 0
     /** Ordner für heruntergeladene Updates. */
     val updateDir: File get() = File(storageDir, "updates")
     /**

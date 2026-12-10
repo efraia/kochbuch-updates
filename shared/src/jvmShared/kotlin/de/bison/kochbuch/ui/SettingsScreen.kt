@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import de.bison.kochbuch.Credits
 import de.bison.kochbuch.SyncStatus
 import de.bison.kochbuch.data.SyncMode
 import de.bison.kochbuch.data.ThemeMode
@@ -33,18 +37,13 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val s = app.settings
     var showPw by remember { mutableStateOf(false) }
+    var showTech by rememberSaveable { mutableStateOf(false) }
     var slotsText by remember { mutableStateOf(s.planSlots.joinToString(", ")) }
 
     val wide = LocalWide.current
+    val pc = LocalPc.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (wide) sidePadding(maxWidth, max = 820.dp, min = 32.dp) else 16.dp
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (wide) PageHeader("Einstellungen", "Sync mit Nextcloud, Wochenplan und Infos")
-            else Text("Einstellungen", style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 16.dp, bottom = 8.dp))
+        val syncSection = @Composable {
             Text("Synchronisation", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Rezepte, Vorrat, Wochenplan und Einkaufsliste liegen in einer Sync-Datei (kochbuch.json + Ordner „bilder“). " +
@@ -122,8 +121,8 @@ fun SettingsScreen() {
                     }
                 }
             }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        }
+        val lookSection = @Composable {
             Text("Darstellung", style = MaterialTheme.typography.titleLarge)
             val themes = listOf(ThemeMode.SYSTEM to "System", ThemeMode.HELL to "Hell", ThemeMode.DUNKEL to "Dunkel")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -139,31 +138,41 @@ fun SettingsScreen() {
                     app.updateSettings(s.copy(dynamicColor = it))
                 }
             }
-
-            if (app.platform.canRemind) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text("Erinnerungen", style = MaterialTheme.typography.titleLarge)
-                SwitchRow("Benachrichtigen, wenn etwas abläuft", "Vormittags, einmal vorher und einmal am letzten Tag", s.remindExpiry) { on ->
-                    scope.launch { if (app.platform.setReminders(on)) app.updateSettings(app.settings.copy(remindExpiry = on)) }
-                }
-                if (s.remindExpiry) {
-                    val leads = listOf(1 to "1 Tag", 3 to "3 Tage", 7 to "7 Tage")
-                    Text("Wie lange vorher?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        leads.forEachIndexed { i, (d, label) ->
-                            SegmentedButton(
-                                selected = s.remindDays == d, onClick = { app.updateSettings(s.copy(remindDays = d)) },
-                                shape = SegmentedButtonDefaults.itemShape(i, leads.size),
-                            ) { Text(label) }
-                        }
-                    }
-                    OutlinedButton({ app.platform.checkRemindersNow() }) {
-                        Icon(Icons.Outlined.Notifications, null); Spacer(Modifier.width(8.dp)); Text("Jetzt prüfen")
-                    }
+        }
+        val remindSection = @Composable {
+            Text("Erinnerungen", style = MaterialTheme.typography.titleLarge)
+            SwitchRow("Benachrichtigen, wenn etwas abläuft", "Ab 8 Uhr, einmal vorher und einmal am letzten Tag – auch wenn das Kochbuch zu ist", s.remindExpiry) { on ->
+                scope.launch {
+                    if (app.platform.setReminders(on)) app.updateSettings(app.settings.copy(remindExpiry = on))
+                    else if (app.message == null) app.toast("Erinnerungen ließen sich nicht einrichten")
                 }
             }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            if (s.remindExpiry) {
+                val leads = listOf(1 to "1 Tag", 3 to "3 Tage", 7 to "7 Tage")
+                Text("Wie lange vorher?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    leads.forEachIndexed { i, (d, label) ->
+                        SegmentedButton(
+                            selected = s.remindDays == d, onClick = { app.updateSettings(s.copy(remindDays = d)) },
+                            shape = SegmentedButtonDefaults.itemShape(i, leads.size),
+                        ) { Text(label) }
+                    }
+                }
+                OutlinedButton({
+                    scope.launch {
+                        app.flushNow()
+                        if (!app.platform.setReminders(true)) return@launch // inzwischen gesperrt
+                        when (app.platform.checkRemindersNow()) {
+                            0 -> app.toast("In den nächsten Tagen läuft nichts ab")
+                            -1 -> app.toast("Benachrichtigung konnte nicht gezeigt werden")
+                        }
+                    }
+                }) {
+                    Icon(Icons.Outlined.Notifications, null); Spacer(Modifier.width(8.dp)); Text("Jetzt prüfen")
+                }
+            }
+        }
+        val planSection = @Composable {
             Text("Wochenplan", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
                 slotsText, { slotsText = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -174,8 +183,8 @@ fun SettingsScreen() {
                 val list = slotsText.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                 if (list.isNotEmpty() && list != app.settings.planSlots) app.updateSettings(app.settings.copy(planSlots = list))
             }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        }
+        val updateSection = @Composable {
             Text("Updates", style = MaterialTheme.typography.titleLarge)
             Text("Installiert: Version ${de.bison.kochbuch.BuildInfo.VERSION}", style = MaterialTheme.typography.bodyLarge)
             FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -196,8 +205,8 @@ fun SettingsScreen() {
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        }
+        val aboutSection = @Composable {
             Text("Über", style = MaterialTheme.typography.titleLarge)
             val d = app.data
             Text("${d.liveRecipes.size} Rezepte · ${d.livePantry.size} Vorräte · ${d.livePlan.size} Planeinträge",
@@ -209,6 +218,71 @@ fun SettingsScreen() {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val techSection = @Composable {
+            Text("Technik & Quellen", style = MaterialTheme.typography.titleLarge)
+            Text("Programmiersprachen, Bibliotheken, Datenquellen und Werkzeuge, mit denen das Kochbuch entsteht.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ app.platform.openUrl(Credits.REPO_URL) }) {
+                    Icon(Icons.Outlined.Code, null); Spacer(Modifier.width(8.dp)); Text("Quellcode auf GitHub")
+                }
+                TextButton({ showTech = !showTech }) {
+                    Icon(if (showTech) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+                    Spacer(Modifier.width(8.dp)); Text(if (showTech) "Liste ausblenden" else "Liste anzeigen")
+                }
+            }
+            if (showTech) Credits.groups.forEach { g ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(g.title, Modifier.padding(top = 4.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    g.entries.forEach { e ->
+                        Column {
+                            Text(e.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(e.use, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        val keysSection = @Composable {
+            Text("Tastenkürzel", style = MaterialTheme.typography.titleLarge)
+            SHORTCUTS.forEach { (keys, what) ->
+                Row(Modifier.fillMaxWidth()) {
+                    Text(what, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(keys, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        val side = if (pc) sidePadding(maxWidth, max = 1240.dp, min = 28.dp) else if (wide) sidePadding(maxWidth, max = 820.dp, min = 32.dp) else 16.dp
+        val scroll = rememberScrollState()
+        Column(
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = side).padding(bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (wide) PageHeader("Einstellungen", "Sync mit Nextcloud, Wochenplan und Infos")
+            else Text("Einstellungen", style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 16.dp, bottom = 8.dp))
+            if (pc) {
+                // PC: zwei Spalten mit Karten statt einer langen Liste
+                val card = @Composable { section: @Composable () -> Unit ->
+                    SectionCard(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { section() } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        card(syncSection)
+                        if (app.platform.canRemind) card(remindSection)
+                        card(aboutSection); card(techSection)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        card(lookSection); card(planSection); card(updateSection); card(keysSection)
+                    }
+                }
+            } else listOfNotNull(syncSection, lookSection, remindSection.takeIf { app.platform.canRemind }, planSection, updateSection, aboutSection, techSection)
+                .forEachIndexed { i, section ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    section()
+                }
+        }
+        PageScrollbar(scroll)
     }
 }
-

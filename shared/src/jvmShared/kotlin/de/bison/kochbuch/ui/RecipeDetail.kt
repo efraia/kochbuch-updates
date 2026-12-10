@@ -24,7 +24,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -48,6 +54,7 @@ fun RecipeDetailScreen(id: String) {
     val app = LocalApp.current
     val nav = LocalNav.current
     val wide = LocalWide.current
+    val pc = LocalPc.current
     val r = app.data.recipe(id)
     if (r == null) {
         LaunchedEffect(Unit) { nav.pop() }
@@ -58,8 +65,15 @@ fun RecipeDetailScreen(id: String) {
     var bigPhoto by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (wide) sidePadding(maxWidth, max = 1140.dp, min = 32.dp) else 0.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 96.dp)) {
+        val side = if (wide) sidePadding(maxWidth, max = if (pc) 1320.dp else 1140.dp, min = if (pc) 28.dp else 32.dp) else 0.dp
+        val scroll = rememberScrollState()
+        // PC: Die Zutaten bleiben stehen, während die Schritte durchlaufen; passen sie nicht ganz ins Fenster, hält ihr unteres Ende
+        var content by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        var rowTop by remember { mutableIntStateOf(0) }
+        var rowHeight by remember { mutableIntStateOf(0) }
+        var cardHeight by remember { mutableIntStateOf(0) }
+        val view = constraints.maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).onPlaced { content = it }.padding(horizontal = side).padding(bottom = if (pc) 40.dp else 96.dp)) {
             DetailHero(r, wide, onBack = { nav.pop() }, onPhoto = { bigPhoto = it })
 
             Column(Modifier.padding(horizontal = if (wide) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -68,7 +82,8 @@ fun RecipeDetailScreen(id: String) {
                     Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    PillButton("Einplanen", Icons.Outlined.CalendarMonth, { showPlan = true }, primary = true)
+                    if (pc && r.steps.isNotBlank()) PillButton("Kochmodus", Icons.Outlined.SoupKitchen, { nav.push(Screen.Cooking(r.id)) }, primary = true)
+                    PillButton("Einplanen", Icons.Outlined.CalendarMonth, { showPlan = true }, primary = !pc || r.steps.isBlank())
                     PillButton("Fehlendes einkaufen", Icons.Outlined.AddShoppingCart, {
                         val add = de.bison.kochbuch.plan.missingForRecipe(r, app.data)
                         if (add.isEmpty()) app.toast("Alles da – nichts fehlt (oder steht schon auf der Liste)")
@@ -81,14 +96,27 @@ fun RecipeDetailScreen(id: String) {
                         val photo = r.photos.firstOrNull()?.let { app.store.photoFile(it) }?.takeIf { it.exists() }?.readBytes()
                         app.platform.printHtml(r.title, recipeAsHtml(r, photo))
                     })
-                    TextButton({ confirmDelete = true }, Modifier.pointerHoverIcon(PointerIcon.Hand)) {
+                    // PC: nur das Symbol, damit die Leiste in eine Zeile passt
+                    if (pc) IconButton({ confirmDelete = true }, Modifier.pointerHoverIcon(PointerIcon.Hand)) {
+                        Icon(Icons.Outlined.Delete, "Löschen", tint = MaterialTheme.colorScheme.error)
+                    } else TextButton({ confirmDelete = true }, Modifier.pointerHoverIcon(PointerIcon.Hand)) {
                         Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp)); Text("Löschen", color = MaterialTheme.colorScheme.error)
                     }
                 }
 
-                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    Column(Modifier.width(380.dp)) { IngredientsCard(r) }
+                if (wide) Row(
+                    Modifier.onPlaced { c -> rowHeight = c.size.height; content?.let { rowTop = it.localPositionOf(c, Offset.Zero).y.toInt() } },
+                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                ) {
+                    val gap = with(LocalDensity.current) { 24.dp.roundToPx() }
+                    Column(
+                        Modifier.width(380.dp).onSizeChanged { cardHeight = it.height }.offset {
+                            val fits = cardHeight + 2 * gap <= view
+                            val y = if (fits) scroll.value - rowTop + gap else scroll.value + view - gap - rowTop - cardHeight
+                            IntOffset(0, if (pc) y.coerceIn(0, (rowHeight - cardHeight).coerceAtLeast(0)) else 0)
+                        },
+                    ) { IngredientsCard(r) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) { StepsBlock(r) }
                 } else {
                     IngredientsCard(r)
@@ -106,7 +134,8 @@ fun RecipeDetailScreen(id: String) {
                 }
             }
         }
-        if (r.steps.isNotBlank()) ExtendedFloatingActionButton(
+        PageScrollbar(scroll)
+        if (r.steps.isNotBlank() && !pc) ExtendedFloatingActionButton(
             onClick = { nav.push(Screen.Cooking(r.id)) },
             icon = { Icon(Icons.Outlined.SoupKitchen, null) },
             text = { Text("Kochmodus") },
@@ -128,12 +157,14 @@ fun RecipeDetailScreen(id: String) {
 }
 
 /** Großes Titelbild mit Verlauf, Titel und Eckdaten darauf. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailHero(r: Recipe, wide: Boolean, onBack: () -> Unit, onPhoto: (String) -> Unit) {
     val app = LocalApp.current
-    val shape = if (wide) MaterialTheme.shapes.extraLarge else RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+    val pc = LocalPc.current
+    val shape = if (pc) MaterialTheme.shapes.large else if (wide) MaterialTheme.shapes.extraLarge else RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
     Box(
-        Modifier.fillMaxWidth().padding(top = if (wide) 28.dp else 0.dp).height(if (wide) 440.dp else 340.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(top = if (pc) 24.dp else if (wide) 28.dp else 0.dp).height(if (pc) 320.dp else if (wide) 440.dp else 340.dp).clip(shape)
     ) {
         if (r.photos.isNotEmpty()) {
             PhotoImage(r.photos.first(), Modifier.fillMaxSize().clickable { onPhoto(r.photos.first()) }, maxSize = 1600)
@@ -155,13 +186,13 @@ private fun DetailHero(r: Recipe, wide: Boolean, onBack: () -> Unit, onPhoto: (S
                 tint = if (r.favorite) Color(0xFFFFC94D) else Color.White)
         }
         Column(
-            Modifier.align(Alignment.BottomStart).padding(if (wide) 40.dp else 20.dp),
+            Modifier.align(Alignment.BottomStart).padding(if (pc) 28.dp else if (wide) 40.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (r.tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (r.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 r.tags.take(4).forEach { t ->
                     Text(
-                        t, style = MaterialTheme.typography.labelMedium, color = Color.White,
+                        t, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1,
                         modifier = Modifier.background(Color.White.copy(alpha = 0.2f), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }

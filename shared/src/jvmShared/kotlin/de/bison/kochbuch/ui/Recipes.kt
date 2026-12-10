@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -96,6 +98,7 @@ fun RecipeListScreen() {
     val app = LocalApp.current
     val nav = LocalNav.current
     val wide = LocalWide.current
+    val pc = LocalPc.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var onlyFav by remember { mutableStateOf(false) }
@@ -133,12 +136,13 @@ fun RecipeListScreen() {
     }.sortedWith(compareByDescending<Recipe> { it.favorite }.thenByDescending { it.createdAt })
 
     BoxWithConstraints(Modifier.fillMaxSize().then(if (wide) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))) {
-        val side = if (wide) sidePadding(maxWidth, min = 32.dp) else 16.dp
+        val side = if (pc) sidePadding(maxWidth, max = MAX_PC, min = 28.dp) else if (wide) sidePadding(maxWidth, min = 32.dp) else 16.dp
+        val grid = rememberLazyGridState()
         LazyVerticalGrid(
-            GridCells.Adaptive(if (wide) 270.dp else 160.dp), Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = side, end = side, top = if (wide) 28.dp else 0.dp, bottom = 120.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 12.dp),
+            GridCells.Adaptive(if (pc) 236.dp else if (wide) 270.dp else 160.dp), Modifier.fillMaxSize(), state = grid,
+            contentPadding = PaddingValues(start = side, end = side, top = if (wide) 28.dp else 0.dp, bottom = if (pc) 40.dp else 120.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (pc) 20.dp else if (wide) 24.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (pc) 20.dp else if (wide) 24.dp else 12.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Hero(
@@ -149,16 +153,13 @@ fun RecipeListScreen() {
                 )
             }
             if (all.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
+                ChipBar(Modifier.padding(top = if (pc) 0.dp else 4.dp)) {
                     FilterChip(onlyFav, { onlyFav = !onlyFav }, label = { Text("Favoriten") }, shape = CircleShape,
                         leadingIcon = { Icon(if (onlyFav) Icons.Filled.Star else Icons.Outlined.StarBorder, null, Modifier.size(18.dp)) })
                     tags.forEach { t -> FilterChip(tag == t, { tag = if (tag == t) null else t }, label = { Text(t) }, shape = CircleShape) }
                 }
             }
-            if (all.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (all.isNotEmpty() && (!pc || list.size != all.size)) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     if (list.size == all.size) "Alle Rezepte · ${list.size}" else "${list.size} von ${all.size} Rezepten",
                     style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp),
@@ -178,6 +179,7 @@ fun RecipeListScreen() {
                 else -> items(list, key = { it.id }) { r -> RecipeCard(r, wide) { nav.push(Screen.RecipeDetail(r.id)) } }
             }
         }
+        PageScrollbar(grid)
         if (!LocalRail.current) ExtendedFloatingActionButton(
             onClick = { nav.push(Screen.RecipeEdit(Recipe(), true)) },
             icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Neu") },
@@ -196,6 +198,8 @@ private fun Hero(
 ) {
     val app = LocalApp.current
     val wide = LocalWide.current
+    val pc = LocalPc.current
+    val focus = rememberSearchFocus()
     val cs = MaterialTheme.colorScheme
     val d = app.data
     val monday = mondayOf(LocalDate.now())
@@ -204,26 +208,42 @@ private fun Hero(
     }
     Box(
         Modifier.fillMaxWidth().padding(top = if (wide) 0.dp else 12.dp)
-            .clip(if (wide) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large)
+            .clip(if (wide && !pc) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large)
             .background(Brush.linearGradient(listOf(cs.primaryContainer, cs.secondaryContainer, cs.tertiaryContainer)))
     ) {
-        Column(Modifier.padding(if (wide) 48.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 10.dp)) {
-            Text(
+        // Knöpfe „Aus Link“/„Aus Foto“: am PC oben rechts, sonst unter dem Suchfeld
+        val buttons = @Composable {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onLink, Modifier.pointerHoverIcon(PointerIcon.Hand),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = cardColor, contentColor = cs.onSurface)) {
+                    Icon(Icons.Outlined.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Aus Link")
+                }
+                FilledTonalButton(onPhoto, Modifier.pointerHoverIcon(PointerIcon.Hand),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = cardColor, contentColor = cs.onSurface)) {
+                    Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Aus Foto")
+                }
+            }
+        }
+        Column(Modifier.padding(if (pc) 28.dp else if (wide) 48.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 10.dp)) {
+            if (!pc) Text(
                 if (wide) "GUTEN APPETIT" else "KOCHBUCH",
                 style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer.copy(alpha = 0.7f),
             )
-            Text(
-                "Was kochen wir heute?",
-                style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium,
-                color = cs.onPrimaryContainer,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Was kochen wir heute?", Modifier.weight(1f),
+                    style = if (pc) MaterialTheme.typography.headlineMedium else if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium,
+                    color = cs.onPrimaryContainer,
+                )
+                if (pc) buttons()
+            }
             Text(
                 "${d.liveRecipes.size} Rezepte · ${d.liveRecipes.count { it.favorite }} Favoriten · $planned diese Woche geplant",
                 style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer.copy(alpha = 0.8f),
             )
             OutlinedTextField(
                 query, onQuery,
-                Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(top = 8.dp),
+                Modifier.fillMaxWidth().widthIn(max = if (pc) 900.dp else 760.dp).padding(top = if (pc) 0.dp else 8.dp).focusRequester(focus),
                 placeholder = { Text(if (wide) "Rezept suchen – oder Link einfügen, um es automatisch zu übernehmen" else "Suchen oder Link einfügen") },
                 leadingIcon = { Icon(if (linkIn(query) != null) Icons.Outlined.Link else Icons.Filled.Search, null) },
                 trailingIcon = {
@@ -245,16 +265,7 @@ private fun Hero(
                 style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer,
             )
             if (importError != null) Text(importError, style = MaterialTheme.typography.bodyMedium, color = cs.error)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onLink, Modifier.pointerHoverIcon(PointerIcon.Hand),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = cardColor, contentColor = cs.onSurface)) {
-                    Icon(Icons.Outlined.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Aus Link")
-                }
-                FilledTonalButton(onPhoto, Modifier.pointerHoverIcon(PointerIcon.Hand),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = cardColor, contentColor = cs.onSurface)) {
-                    Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Aus Foto")
-                }
-            }
+            if (!pc) buttons()
         }
     }
 }
@@ -263,7 +274,7 @@ private fun Hero(
 private fun RecipeCard(r: Recipe, wide: Boolean, onClick: () -> Unit) {
     val app = LocalApp.current
     HoverCard(onClick, Modifier.fillMaxWidth()) { hovered ->
-        Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (LocalPc.current) 1.5f else 4f / 3f).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
             if (r.photos.isNotEmpty()) {
                 val s = hoverScale(hovered)
                 PhotoImage(r.photos.first(), Modifier.fillMaxSize(), maxSize = 700, imageModifier = Modifier.zoomOnHover(hovered, s))

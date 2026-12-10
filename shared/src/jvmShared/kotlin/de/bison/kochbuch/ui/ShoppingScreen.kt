@@ -34,6 +34,7 @@ import java.time.LocalDate
 fun ShoppingScreen() {
     val app = LocalApp.current
     val wide = LocalWide.current
+    val pc = LocalPc.current
     val items = app.data.liveShopping
     val open = items.filter { !it.done }
     val done = items.filter { it.done }
@@ -72,8 +73,10 @@ fun ShoppingScreen() {
     fun toPantry() { val n = app.moveDoneToPantry(); if (n > 0) app.toast("$n Einkäufe in den Vorrat gelegt") }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (wide) sidePadding(maxWidth, max = 1100.dp, min = 32.dp) else 16.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 48.dp),
+        val side = if (wide) sidePadding(maxWidth, max = if (pc) MAX_PC else 1100.dp, min = if (pc) 28.dp else 32.dp) else 16.dp
+        val scroll = rememberScrollState()
+        val columns = if (pc && maxWidth >= 1300.dp) 3 else if (wide) 2 else 1
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = side).padding(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (wide) PageHeader("Einkaufsliste", if (items.isEmpty()) "Noch leer" else "${open.size} offen · ${done.size} erledigt") {
                 PillButton("Aus Wochenplan", Icons.Outlined.CalendarMonth, ::fromWeek)
@@ -103,7 +106,6 @@ fun ShoppingScreen() {
             )
 
             val groups = open.groupBy { it.category }.toSortedMap(compareBy(::categoryOrder))
-            val columns = if (wide) 2 else 1
             val groupList = groups.entries.toList()
             if (groupList.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 for (c in 0 until columns) {
@@ -142,6 +144,7 @@ fun ShoppingScreen() {
                 done.forEach { ShoppingRow(it) { editing = it } }
             }
         }
+        PageScrollbar(scroll)
     }
 
     editing?.let { e -> ShoppingEditDialog(e) { editing = null } }

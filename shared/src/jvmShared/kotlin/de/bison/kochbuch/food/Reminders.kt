@@ -13,6 +13,7 @@ import de.bison.kochbuch.sync.backendFor
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** So viele Tage wird eine verpasste Erinnerung nachgeholt (Handy aus o. Ä.); Älteres meldet sich nicht mehr. */
 private const val CATCH_UP_DAYS = 3L
@@ -75,4 +76,29 @@ fun loadForReminders(store: Store, settings: Settings): CookbookData {
     val local = store.loadData()
     if (settings.syncMode == SyncMode.AUS || !settings.autoSync) return local
     return runCatching { backendFor(settings)?.read(DATA_FILE)?.let { merge(local, decodeData(it.first)) } }.getOrNull() ?: local
+}
+
+/**
+ * Eine Prüfung für alle Geräte. Von selbst höchstens einmal am Tag und erst ab [REMIND_FROM_HOUR] Uhr, mit [force]
+ * („Jetzt prüfen“) sofort und samt schon Gemeldetem. [show] zeigt die Meldung; gibt es false zurück, wird nichts
+ * abgehakt und der nächste Lauf versucht es wieder. Rückgabe: Zahl der gemeldeten Vorräte, -1 wenn das Zeigen scheiterte.
+ */
+@Synchronized
+fun runReminderCheck(
+    dir: File, force: Boolean, now: LocalDateTime = LocalDateTime.now(), show: (List<ExpiryReminder>) -> Boolean,
+): Int {
+    val store = Store(dir)
+    val settings = store.loadSettings()
+    val states = ReminderStore(dir)
+    val state = states.load()
+    val today = now.toLocalDate()
+    if (!force && (!settings.remindExpiry || state.lastDay == today.toString() || now.hour < REMIND_FROM_HOUR)) return 0
+    val data = loadForReminders(store, settings)
+    val due = dueReminders(data, settings.remindDays, if (force) emptySet() else state.notified, today)
+    if (due.isNotEmpty() && !show(due)) return -1
+    states.save(ReminderState(
+        if (force) state.lastDay else today.toString(),
+        pruneNotified(state.notified, data) + due.map { it.key },
+    ))
+    return due.size
 }

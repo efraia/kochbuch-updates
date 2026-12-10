@@ -38,6 +38,9 @@ import java.time.format.DateTimeFormatter
 /** Größte Inhaltsbreite im Website-Layout. */
 val MAX_CONTENT = 1240.dp
 
+/** Am PC dürfen Raster breiter werden. */
+val MAX_PC = 1680.dp
+
 /** Seitenabstand, damit Inhalte auf breiten Fenstern mittig mit max. [MAX_CONTENT] Breite stehen. */
 fun sidePadding(available: Dp, max: Dp = MAX_CONTENT, min: Dp = 16.dp): Dp =
     maxOf(min, (available - max) / 2)
@@ -138,7 +141,7 @@ fun FoodImage(name: String, category: String, photo: String, imageUrl: String?, 
 /** Seitenkopf im Website-Layout: großer Titel, Untertitel, Aktionen rechts. */
 @Composable
 fun PageHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(top = 32.dp, bottom = 20.dp), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.fillMaxWidth().padding(top = if (LocalPc.current) 24.dp else 32.dp, bottom = if (LocalPc.current) 16.dp else 20.dp), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.headlineMedium)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

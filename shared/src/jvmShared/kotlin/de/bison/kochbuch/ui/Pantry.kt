@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -28,6 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.input.ImeAction
@@ -68,6 +74,7 @@ fun FoodSearch(
     var offResults by remember { mutableStateOf<List<Food>>(emptyList()) }
     var offState by remember { mutableStateOf("") }
     val wide = LocalWide.current
+    val focus = rememberSearchFocus()
     val q = query.trim()
     val staples = remember(q, household) { searchStaples(q, if (wide) 12 else 8, household) }
     val dbName = if (household == true) "Open Beauty/Products Facts" else "Open Food Facts"
@@ -90,7 +97,7 @@ fun FoodSearch(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                query, { query = it }, Modifier.weight(1f),
+                query, { query = it }, Modifier.weight(1f).focusRequester(focus),
                 placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
@@ -152,6 +159,10 @@ private fun SuggestionRow(f: Food, sub: String, onPick: (Food) -> Unit) {
 fun PantryScreen() {
     val app = LocalApp.current
     val wide = LocalWide.current
+    val pc = LocalPc.current
+    val table = pc && app.settings.pantryTable
+    var sort by remember { mutableStateOf(PantrySort.HALTBAR) }
+    var sortDown by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<Editing?>(null) }
     var filter by remember { mutableStateOf<String?>(null) }  // Kategorie, "bald", "nachkaufen" oder "ort:<Lagerort>"
@@ -205,12 +216,13 @@ fun PantryScreen() {
     val hasShops = everything.any { it.shop.isNotBlank() || it.shopPlace.isNotBlank() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (wide) sidePadding(maxWidth, min = 32.dp) else 16.dp
+        val side = if (pc) sidePadding(maxWidth, max = if (table) 1400.dp else MAX_PC, min = 28.dp) else if (wide) sidePadding(maxWidth, min = 32.dp) else 16.dp
+        val grid = rememberLazyGridState()
         LazyVerticalGrid(
-            GridCells.Adaptive(if (wide) 180.dp else 150.dp), Modifier.fillMaxSize(),
+            GridCells.Adaptive(if (pc) 172.dp else if (wide) 180.dp else 150.dp), Modifier.fillMaxSize(), state = grid,
             contentPadding = PaddingValues(start = side, end = side, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (wide) 18.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (wide) 18.dp else 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (pc) 16.dp else if (wide) 18.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (table) 0.dp else if (pc) 16.dp else if (wide) 18.dp else 10.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
@@ -228,7 +240,7 @@ fun PantryScreen() {
                         if (hasShops) IconButton({ mapOpen = true }) { Icon(Icons.Outlined.Map, "Läden-Karte") }
                         if (everything.isNotEmpty()) IconButton({ printDialog = true }) { Icon(Icons.Outlined.Print, "Lagerorte drucken") }
                     }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().widthIn(max = 480.dp).padding(bottom = 12.dp)) {
+                    val areas = @Composable { mod: Modifier -> SingleChoiceSegmentedButtonRow(mod) {
                         listOf(false to "Lebensmittel", true to "Haushalt").forEachIndexed { i, (h, label) ->
                             SegmentedButton(household == h, { household = h; filter = null }, SegmentedButtonDefaults.itemShape(i, 2),
                                 icon = { SegmentedButtonDefaults.Icon(household == h) {
@@ -236,20 +248,35 @@ fun PantryScreen() {
                                 Text(label)
                             }
                         }
-                    }
-                    FoodSearch(
+                    } }
+                    if (!pc) areas(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(bottom = 12.dp))
+                    val search = @Composable { mod: Modifier -> FoodSearch(
                         when {
                             household && wide -> "Haushaltsartikel suchen und hinzufügen – z. B. „Spülmittel“, „Duschgel“"
                             household -> "Haushaltsartikel hinzufügen …"
                             wide -> "Lebensmittel suchen und hinzufügen – z. B. „Haferflocken“"
                             else -> "Lebensmittel hinzufügen …"
                         },
-                        ::startFrom, household = household,
-                    ) { BarcodeButtons(::lookup) { barcodeDialog = true } }
+                        ::startFrom, mod, household = household,
+                    ) { BarcodeButtons(::lookup) { barcodeDialog = true } } }
+                    // PC: Bereich, Suche und Darstellung in einer Zeile
+                    if (pc) Row(Modifier.padding(bottom = if (table) 12.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                        areas(Modifier.width(300.dp).padding(top = 4.dp))
+                        search(Modifier.weight(1f))
+                        Row(Modifier.padding(top = 4.dp)) {
+                            listOf(false to Icons.Outlined.GridView, true to Icons.AutoMirrored.Outlined.ViewList).forEach { (t, ic) ->
+                                FilledIconToggleButton(table == t, { app.updateSettings(app.settings.copy(pantryTable = t)) }, Modifier.pointerHoverIcon(PointerIcon.Hand),
+                                    colors = IconButtonDefaults.filledIconToggleButtonColors(containerColor = Color.Transparent,
+                                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer, checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+                                    Icon(ic, if (t) "Als Tabelle" else "Als Kacheln")
+                                }
+                            }
+                        }
+                    } else search(Modifier)
                 }
             }
             if (all.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChipBar(Modifier.padding(bottom = if (table) 12.dp else 0.dp)) {
                     FilterChip(filter == null, { filter = null }, label = { Text("Alle") }, shape = CircleShape)
                     if (soon.isNotEmpty()) FilterChip(filter == "bald", { filter = if (filter == "bald") null else "bald" },
                         label = { Text("Läuft bald ab (${soon.size})") }, shape = CircleShape,
@@ -262,7 +289,7 @@ fun PantryScreen() {
                         FilterChip(filter == key, { filter = if (filter == key) null else key }, label = { Text(o) }, shape = CircleShape,
                             leadingIcon = { Icon(Icons.Outlined.Place, null, Modifier.size(18.dp)) })
                     }
-                    cats.forEach { c ->
+                    if (pc) CategoryMenu(cats, filter) { filter = it } else cats.forEach { c ->
                         FilterChip(filter == c, { filter = if (filter == c) null else c }, label = { Text("${categoryEmoji(c)}  $c") }, shape = CircleShape)
                     }
                 }
@@ -281,12 +308,18 @@ fun PantryScreen() {
             // Bald Ablaufendes zuerst, dann nach Kategorie und Name
             val sorted = grouped.values.flatMap { l -> l.sortedBy { it.name.lowercase() } }
                 .sortedWith(compareBy({ p -> daysLeft(p)?.takeIf { it <= 7 } ?: Long.MAX_VALUE }, { p -> if (needsRestock(p)) 0 else 1 }))
-            items(sorted, key = { it.id }) { p -> PantryTile(p) { editing = Editing(p) } }
+            if (table && all.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    PantryTableHeader(sort, sortDown) { if (sort == it) sortDown = !sortDown else { sort = it; sortDown = false } }
+                }
+                items(sort.apply(shown, sortDown), key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { p -> PantryTableRow(p) { editing = Editing(p) } }
+            } else items(sorted, key = { it.id }) { p -> PantryTile(p) { editing = Editing(p) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("Produktdaten und -fotos: Open Food Facts, Open Beauty Facts und Open Products Facts (openfoodfacts.org), Lizenz ODbL.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
             }
         }
+        PageScrollbar(grid)
     }
 
     editing?.let { e -> PantryEditDialog(e) { editing = null } }
@@ -346,12 +379,16 @@ private fun PantryTile(p: PantryItem, onClick: () -> Unit) {
                 Text(txt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.padding(8.dp).background(color, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
             }
+            // PC: Bestand auf dem Bild, damit alle Kacheln gleich hoch sind
+            if (LocalPc.current && p.count != null) Box(
+                Modifier.align(Alignment.BottomCenter).padding(8.dp).fillMaxWidth().background(cardColor.copy(alpha = 0.94f), CircleShape).padding(horizontal = 2.dp),
+            ) { CountStepper(p) }
         }
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).then(if (LocalPc.current) Modifier.heightIn(min = 72.dp) else Modifier)) {
             Text(p.category.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (p.count != null) CountStepper(p)
+            if (p.count != null && !LocalPc.current) CountStepper(p)
             val sub = listOf(p.location, p.amount, p.brand).filter { it.isNotBlank() }.joinToString(" · ")
             Text(sub.ifBlank { " " }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -386,6 +423,107 @@ private fun CountStepper(p: PantryItem) {
             modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
         )
         FilledTonalIconButton({ set(n + 1) }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Add, "Einen mehr", Modifier.size(16.dp)) }
+    }
+}
+
+// ===================================================================== Tabelle (PC)
+
+private enum class PantrySort(val label: String, val weight: Float) {
+    NAME("Name", 2.6f), KATEGORIE("Kategorie", 1.5f), ORT("Lagerort", 1.2f), MENGE("Menge", 0.9f), HALTBAR("Haltbar bis", 1.3f), BESTAND("Bestand", 1.2f);
+
+    fun apply(list: List<PantryItem>, down: Boolean): List<PantryItem> {
+        val name = compareBy<PantryItem> { it.name.lowercase() }
+        // Leere Angaben stehen immer unten, egal in welcher Richtung
+        fun <T : Comparable<T>> by(f: (PantryItem) -> T?): Comparator<PantryItem> {
+            val v = compareBy<PantryItem> { f(it) }
+            return compareBy<PantryItem> { f(it) == null }.then(if (down) v.reversed() else v).then(name)
+        }
+        return list.sortedWith(when (this) {
+            NAME -> if (down) name.reversed() else name
+            KATEGORIE -> by { it.category.lowercase() }
+            ORT -> by { it.location.lowercase().ifBlank { null } }
+            MENGE -> by { it.amount.lowercase().ifBlank { null } }
+            HALTBAR -> by { it.useBy() }
+            BESTAND -> by { it.count }
+        })
+    }
+}
+
+@Composable
+private fun PantryTableHeader(sort: PantrySort, down: Boolean, onSort: (PantrySort) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(start = 64.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PantrySort.entries.forEach { s ->
+                val on = s == sort
+                val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    Modifier.weight(s.weight).clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = "Nach ${s.label} sortieren") { onSort(s) }
+                        .pointerHoverIcon(PointerIcon.Hand).padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(s.label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+                    if (on) Icon(if (down) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward, if (down) "absteigend" else "aufsteigend",
+                        Modifier.padding(start = 4.dp).size(16.dp), tint = color)
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun PantryTableRow(p: PantryItem, onClick: () -> Unit) {
+    val (src, hovered) = rememberHover()
+    val cs = MaterialTheme.colorScheme
+    val left = daysLeft(p)
+    Column {
+        Row(
+            Modifier.fillMaxWidth().background(if (hovered.value) cs.onSurface.copy(alpha = 0.05f) else Color.Transparent).hoverable(src)
+                .clickable(onClick = onClick).pointerHoverIcon(PointerIcon.Hand).heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FoodImage(p.name, p.category, p.photo, null, Modifier.size(40.dp).clip(MaterialTheme.shapes.extraSmall), emojiSize = 22)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(PantrySort.NAME.weight).padding(end = 12.dp)) {
+                Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (p.brand.isNotBlank()) Text(p.brand, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            @Composable fun cell(t: String, s: PantrySort, color: Color = cs.onSurfaceVariant) = Text(t.ifBlank { "–" }, Modifier.weight(s.weight).padding(end = 12.dp),
+                style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            cell("${categoryEmoji(p.category)}  ${p.category}", PantrySort.KATEGORIE)
+            cell(p.location, PantrySort.ORT)
+            cell(p.amount, PantrySort.MENGE)
+            val until = p.useBy()?.let { d ->
+                val date = if (!p.limitedByOpening() && isPartialBestBefore(p.bestBefore)) formatBestBefore(p.bestBefore) else d.format(dmyFmt)
+                if (p.openedAt.isNotBlank()) "$date (offen)" else date
+            }.orEmpty()
+            cell(until, PantrySort.HALTBAR, when {
+                left == null -> cs.onSurfaceVariant
+                left <= 0 -> cs.error
+                left <= 7 -> StatusColors.warn
+                else -> cs.onSurface
+            })
+            Box(Modifier.weight(PantrySort.BESTAND.weight)) {
+                if (p.count != null) Box(Modifier.widthIn(max = 170.dp)) { CountStepper(p) }
+                else Text("–", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            }
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+    }
+}
+
+/** Alle Kategorien hinter einem Chip – am PC sonst mehrere Zeilen voll. */
+@Composable
+private fun CategoryMenu(cats: List<String>, filter: String?, onPick: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = filter?.takeIf { it in cats }
+    Box {
+        FilterChip(current != null, { open = true }, label = { Text(current?.let { "${categoryEmoji(it)}  $it" } ?: "Kategorie") }, shape = CircleShape,
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp)) })
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Alle Kategorien") }, { open = false; onPick(null) })
+            cats.forEach { c -> DropdownMenuItem({ Text("${categoryEmoji(c)}  $c") }, { open = false; onPick(c) }) }
+        }
     }
 }
 

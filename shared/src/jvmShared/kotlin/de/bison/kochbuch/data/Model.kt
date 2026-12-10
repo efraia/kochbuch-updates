@@ -130,9 +130,11 @@ data class Settings(
     /** Eigene Update-Adresse; leer = die beim Bauen eingetragene (BuildInfo.UPDATE_URL). */
     val updateUrl: String = "",
     val lastUpdateCheck: Long = 0,
-    /** Android: benachrichtigen, wenn Vorräte ablaufen, und wie viele Tage vorher. */
+    /** Benachrichtigen, wenn Vorräte ablaufen, und wie viele Tage vorher. */
     val remindExpiry: Boolean = false,
     val remindDays: Int = 3,
+    /** PC: Vorrat als Tabelle statt als Kacheln. */
+    val pantryTable: Boolean = false,
 )
 
 /** WebDAV-Adresse des Sync-Ordners. Bei Nextcloud: <server>/remote.php/dav/files/<user>/<ordner> */
