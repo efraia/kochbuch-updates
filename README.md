@@ -40,6 +40,10 @@ Die Einstellungen (inkl. Passwort) bleiben auf dem Gerät und werden nicht synch
 - Wochenplan mit Einkaufsliste (fehlende Zutaten), Teilen und Drucken
 - Vorratsschrank mit Grundliste und Open Food Facts (Suche, Barcode), Mindesthaltbarkeit,
   „geöffnet am“ mit Richtwerten, Lagerorte – Inhalt je Lagerort zum Ausdrucken für die Schranktür
+- Vorrat als Regale: je Lagerort ein Schrank, Artikel stehen auf Brettern (am PC auch als Tabelle)
+- Nach dem Kochen Zutaten aus dem Vorrat nehmen: Mengen abziehen oder als aufgebraucht ins Archiv legen
+- Archiv: Aufgebrauchtes zurücklegen, nachkaufen oder endgültig löschen
+- Umrechnungen passend zum Rezept (Löffel ↔ Gramm, Stückgewichte, Hefe, Backofen)
 - Material 3: Hell/Dunkel, Material You (Android 12+), Navigationsleiste unten bzw. links ab 600 dp
 
 ## Technik und Quellen

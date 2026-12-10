@@ -66,14 +66,19 @@ fun inPantry(line: String, pantry: List<PantryItem>): PantryItem? {
         coreWords.any { c ->
             pw.any { w ->
                 c == w || ((c.startsWith(w) || w.startsWith(c)) && kotlin.math.abs(c.length - w.length) <= 2 && minOf(c.length, w.length) >= 4) ||
-                    (c.length >= 4 && w.endsWith(c))
+                    ((c.length >= 4 || c == "ol") && w.endsWith(c))
             }
         }
     }
 }
 
-private val STOP = setOf("und", "oder", "mit", "von", "fur", "zum", "zur", "der", "die", "das", "type", "dose", "glas")
-private fun words(s: String) = norm(s).split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it !in STOP && it.any(Char::isLetter) }
+/** Kommt ein Wort der Zutat genau so im Namen des Vorrats vor? („Mehl“ in „Weizenmehl“ zählt nicht) */
+fun namedExactly(line: String, p: PantryItem): Boolean = words(p.name).let { pw -> words(ingredientCore(line)).any { it in pw } }
+
+private val STOP = setOf("und", "oder", "mit", "von", "fur", "zum", "zur", "der", "die", "das", "type", "dose", "glas",
+    // Zubereitung sagt nichts über die Zutat: „gemahlener Zimt“ ist kein „Kreuzkümmel gemahlen“
+    "pulver", "gemahlen", "gemahlene", "gemahlener", "gemahlenes", "getrocknet", "getrocknete", "getrockneter", "frisch", "frische", "frischer", "bio", "vegan", "vegane", "veganer")
+private fun words(s: String) = norm(s).split(Regex("[^a-z0-9]+")).filter { (it.length >= 3 || it == "ol") && it !in STOP && it.any(Char::isLetter) }
 
 data class ShoppingLine(val text: String, val recipes: List<String>, val have: PantryItem?)
 

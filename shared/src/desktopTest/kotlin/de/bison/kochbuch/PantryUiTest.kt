@@ -83,7 +83,7 @@ class PantryUiTest {
         state.savePantry(de.bison.kochbuch.data.PantryItem(name = "Spülmittel", category = "Putz- & Spülmittel", count = 1, minCount = 1))
         onNodeWithText("Haushalt").performClick()
         waitForIdle()
-        onNodeWithText("1 / min 1").assertExists()
+        onNodeWithText("1 / 1").assertExists()
         onNodeWithContentDescription("Einen weniger").performClick()
         waitForIdle()
         assertEquals(0, state.data.livePantry.single().count)

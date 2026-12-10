@@ -22,10 +22,16 @@ fun <T : Synced> mergeLists(local: List<T>, remote: List<T>): List<T> {
     return result.values.toList()
 }
 
+/** Eine ältere App-Version schreibt Archiviertes ohne das Archiv-Feld zurück: bei gleichem Zeitstempel gilt der eigene Stand. */
+private fun keepArchived(merged: List<PantryItem>, local: List<PantryItem>): List<PantryItem> {
+    val mine = local.filter { it.deleted && it.archivedAt != null }.associateBy { it.id }
+    return merged.map { p -> mine[p.id]?.takeIf { p.deleted && p.archivedAt == null && p.updatedAt == it.updatedAt } ?: p }
+}
+
 fun merge(local: CookbookData, remote: CookbookData): CookbookData = CookbookData(
     format = maxOf(local.format, remote.format),
     recipes = mergeLists(local.recipes, remote.recipes).sortedBy { it.createdAt },
-    pantry = mergeLists(local.pantry, remote.pantry),
+    pantry = keepArchived(mergeLists(local.pantry, remote.pantry), local.pantry),
     plan = mergeLists(local.plan, remote.plan),
     shopping = mergeLists(local.shopping, remote.shopping),
 )

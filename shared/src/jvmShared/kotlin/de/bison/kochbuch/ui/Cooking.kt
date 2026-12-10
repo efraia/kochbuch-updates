@@ -78,7 +78,12 @@ fun CookingScreen(id: String) {
     val page = pager.currentPage
     val last = page == pageCount - 1
     fun go(to: Int) = scope.launch { pager.animateScrollToPage(to.coerceIn(0, pageCount - 1)) }
-    fun next() { if (last) { nav.pop(); app.toast("Guten Appetit!") } else go(page + 1) }
+    var cooked by remember { mutableStateOf<List<de.bison.kochbuch.plan.CookUse>>(emptyList()) }
+    fun next() {
+        if (!last) { go(page + 1); return }
+        val uses = de.bison.kochbuch.plan.cookUses(r, app.data.livePantry)
+        if (uses.isEmpty()) { nav.pop(); app.toast("Guten Appetit!") } else cooked = uses
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize().focusRequester(focus).focusable().onPreviewKeyEvent { e ->
@@ -150,10 +155,15 @@ fun CookingScreen(id: String) {
                         if (r.ingredients.isEmpty()) Text("Keine Zutaten eingetragen – einfach weiterblättern.",
                             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         IngredientChecklist(r.ingredients, checked, large = true)
+                        ConversionsCard(r)
                     } else StepPage(steps[p - 1])
                 }
             }
         }
+    }
+
+    if (cooked.isNotEmpty()) CookedDialog(cooked, "Überspringen", { cooked = emptyList(); nav.pop(); app.toast("Guten Appetit!") }) {
+        cooked = emptyList(); nav.pop()
     }
 
     if (showIngredients) ModalBottomSheet(onDismissRequest = { showIngredients = false }) {

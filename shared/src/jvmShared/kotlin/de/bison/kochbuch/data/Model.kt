@@ -57,6 +57,11 @@ data class PantryItem(
     val note: String = "",
     /** Foto-ID (wie bei Rezepten im Ordner „bilder“), leer = Symbol der Grundliste. */
     val photo: String = "",
+    /**
+     * Im Archiv seit (nur zusammen mit deleted = true). Ältere App-Versionen kennen das Feld nicht und sehen einen
+     * gelöschten Eintrag – so taucht Archiviertes dort nicht wieder im Vorrat auf.
+     */
+    val archivedAt: Long? = null,
     override val updatedAt: Long = now(),
     override val deleted: Boolean = false,
 ) : Synced
@@ -100,10 +105,11 @@ data class CookbookData(
     val liveShopping get() = shopping.filter { !it.deleted }
     val liveRecipes get() = recipes.filter { !it.deleted }
     val livePantry get() = pantry.filter { !it.deleted }
+    val archivedPantry get() = pantry.filter { it.deleted && it.archivedAt != null }
     val livePlan get() = plan.filter { !it.deleted }
     fun recipe(id: String?) = recipes.firstOrNull { it.id == id && !it.deleted }
     /** Alle Fotos, die synchronisiert werden müssen. */
-    val photoIds get() = liveRecipes.flatMap { it.photos }.toSet() + livePantry.mapNotNull { it.photo.ifBlank { null } }
+    val photoIds get() = liveRecipes.flatMap { it.photos }.toSet() + (livePantry + archivedPantry).mapNotNull { it.photo.ifBlank { null } }
 }
 
 enum class SyncMode { AUS, WEBDAV, ORDNER }

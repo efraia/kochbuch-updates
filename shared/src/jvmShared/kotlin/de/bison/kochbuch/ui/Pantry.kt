@@ -169,6 +169,7 @@ fun PantryScreen() {
     var household by rememberSaveable { mutableStateOf(System.getenv("KOCHBUCH_START") == "haushalt") }  // Lebensmittel oder Haushaltsvorrat
     var printDialog by remember { mutableStateOf(false) }
     var barcodeDialog by remember { mutableStateOf(false) }
+    var archiveOpen by remember { mutableStateOf(System.getenv("KOCHBUCH_START") == "archiv") }
     var mapOpen by remember { mutableStateOf(System.getenv("KOCHBUCH_START") == "karte") }  // „karte“ nur für Tests
     var busy by remember { mutableStateOf<String?>(null) }
 
@@ -211,18 +212,17 @@ fun PantryScreen() {
         filter!!.startsWith("ort:") -> filter!!.removePrefix("ort:").let { o -> all.filter { it.location.trim().equals(o, true) } }
         else -> all.filter { it.category == filter }
     }
-    val grouped = shown.groupBy { it.category }.toSortedMap(de.bison.kochbuch.plan.byCategory)
     val cats = all.map { it.category }.distinct().sortedBy { ALL_CATEGORIES.indexOf(it) }
+    val archived = app.data.archivedPantry.size
     val hasShops = everything.any { it.shop.isNotBlank() || it.shopPlace.isNotBlank() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = if (pc) sidePadding(maxWidth, max = if (table) 1400.dp else MAX_PC, min = 28.dp) else if (wide) sidePadding(maxWidth, min = 32.dp) else 16.dp
         val grid = rememberLazyGridState()
+        val perBoard = ((maxWidth - side * 2 - SHELF_PADDING) / if (pc) 132.dp else if (wide) 120.dp else 104.dp).toInt().coerceAtLeast(2)
         LazyVerticalGrid(
-            GridCells.Adaptive(if (pc) 172.dp else if (wide) 180.dp else 150.dp), Modifier.fillMaxSize(), state = grid,
+            GridCells.Fixed(1), Modifier.fillMaxSize(), state = grid,
             contentPadding = PaddingValues(start = side, end = side, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (pc) 16.dp else if (wide) 18.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (table) 0.dp else if (pc) 16.dp else if (wide) 18.dp else 10.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
@@ -230,6 +230,7 @@ fun PantryScreen() {
                         "${all.size} $what" + (if (soon.isNotEmpty()) " · ${soon.size} laufen bald ab" else "") +
                             if (low.isNotEmpty()) " · ${low.size} nachkaufen" else "") {
                         if (hasShops) PillButton("Läden-Karte", Icons.Outlined.Map, { mapOpen = true })
+                        if (archived > 0) PillButton("Archiv ($archived)", Icons.Outlined.Inventory2, { archiveOpen = true })
                         if (everything.isNotEmpty()) PillButton("Lagerorte drucken", Icons.Outlined.Print, { printDialog = true })
                     }
                     else Row(
@@ -238,6 +239,7 @@ fun PantryScreen() {
                     ) {
                         Text(if (household) "Haushalt" else "Vorratsschrank", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                         if (hasShops) IconButton({ mapOpen = true }) { Icon(Icons.Outlined.Map, "Läden-Karte") }
+                        if (archived > 0) IconButton({ archiveOpen = true }) { Icon(Icons.Outlined.Inventory2, "Archiv") }
                         if (everything.isNotEmpty()) IconButton({ printDialog = true }) { Icon(Icons.Outlined.Print, "Lagerorte drucken") }
                     }
                     val areas = @Composable { mod: Modifier -> SingleChoiceSegmentedButtonRow(mod) {
@@ -260,7 +262,7 @@ fun PantryScreen() {
                         ::startFrom, mod, household = household,
                     ) { BarcodeButtons(::lookup) { barcodeDialog = true } } }
                     // PC: Bereich, Suche und Darstellung in einer Zeile
-                    if (pc) Row(Modifier.padding(bottom = if (table) 12.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                    if (pc) Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                         areas(Modifier.width(300.dp).padding(top = 4.dp))
                         search(Modifier.weight(1f))
                         Row(Modifier.padding(top = 4.dp)) {
@@ -268,11 +270,11 @@ fun PantryScreen() {
                                 FilledIconToggleButton(table == t, { app.updateSettings(app.settings.copy(pantryTable = t)) }, Modifier.pointerHoverIcon(PointerIcon.Hand),
                                     colors = IconButtonDefaults.filledIconToggleButtonColors(containerColor = Color.Transparent,
                                         checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer, checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
-                                    Icon(ic, if (t) "Als Tabelle" else "Als Kacheln")
+                                    Icon(ic, if (t) "Als Tabelle" else "Als Regale")
                                 }
                             }
                         }
-                    } else search(Modifier)
+                    } else search(Modifier.padding(bottom = 12.dp))
                 }
             }
             if (all.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -305,15 +307,20 @@ fun PantryScreen() {
                     Modifier.padding(top = 24.dp),
                 )
             }
-            // Bald Ablaufendes zuerst, dann nach Kategorie und Name
-            val sorted = grouped.values.flatMap { l -> l.sortedBy { it.name.lowercase() } }
-                .sortedWith(compareBy({ p -> daysLeft(p)?.takeIf { it <= 7 } ?: Long.MAX_VALUE }, { p -> if (needsRestock(p)) 0 else 1 }))
             if (table && all.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     PantryTableHeader(sort, sortDown) { if (sort == it) sortDown = !sortDown else { sort = it; sortDown = false } }
                 }
                 items(sort.apply(shown, sortDown), key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { p -> PantryTableRow(p) { editing = Editing(p) } }
-            } else items(sorted, key = { it.id }) { p -> PantryTile(p) { editing = Editing(p) } }
+            } else shelvesOf(shown).forEach { shelf ->
+                item(key = "regal:${shelf.name}", span = { GridItemSpan(maxLineSpan) }) { ShelfHead(shelf) }
+                val boards = shelf.items.chunked(perBoard)
+                boards.forEachIndexed { i, row ->
+                    item(key = "brett:${shelf.name}:${row.first().id}", span = { GridItemSpan(maxLineSpan) }) {
+                        ShelfBoard(shelf.name, row, perBoard, last = i == boards.lastIndex) { editing = Editing(it) }
+                    }
+                }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("Produktdaten und -fotos: Open Food Facts, Open Beauty Facts und Open Products Facts (openfoodfacts.org), Lizenz ODbL.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
@@ -323,6 +330,7 @@ fun PantryScreen() {
     }
 
     editing?.let { e -> PantryEditDialog(e) { editing = null } }
+    if (archiveOpen) ArchiveDialog { archiveOpen = false }
     if (printDialog) PrintLocationsDialog(everything) { printDialog = false }
     if (mapOpen) ShopMapDialog(everything, onOpenItem = { mapOpen = false; editing = Editing(it) }) { mapOpen = false }
     busy?.let { BusyDialog(it) }
@@ -361,64 +369,16 @@ fun BarcodeDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
     )
 }
 
+/** − Bestand +  direkt am Regal und in der Tabelle; unter dem Mindestbestand kommt der Artikel auf die Einkaufsliste. */
 @Composable
-private fun PantryTile(p: PantryItem, onClick: () -> Unit) {
-    val left = daysLeft(p)
-    HoverCard(onClick, Modifier.fillMaxWidth()) { hovered ->
-        Box(Modifier.fillMaxWidth().aspectRatio(1.25f).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
-            FoodImage(p.name, p.category, p.photo, null, Modifier.fillMaxSize(), emojiSize = 52)
-            val badge = when {
-                left != null && left < 0 -> "abgelaufen" to MaterialTheme.colorScheme.error
-                left == 0L -> "heute" to MaterialTheme.colorScheme.error
-                left != null && left <= 7 -> "noch $left Tg." to StatusColors.warn
-                needsRestock(p) -> "nachkaufen" to StatusColors.warn
-                else -> null
-            }
-            if (badge != null) {
-                val (txt, color) = badge
-                Text(txt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.padding(8.dp).background(color, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
-            }
-            // PC: Bestand auf dem Bild, damit alle Kacheln gleich hoch sind
-            if (LocalPc.current && p.count != null) Box(
-                Modifier.align(Alignment.BottomCenter).padding(8.dp).fillMaxWidth().background(cardColor.copy(alpha = 0.94f), CircleShape).padding(horizontal = 2.dp),
-            ) { CountStepper(p) }
-        }
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).then(if (LocalPc.current) Modifier.heightIn(min = 72.dp) else Modifier)) {
-            Text(p.category.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (p.count != null && !LocalPc.current) CountStepper(p)
-            val sub = listOf(p.location, p.amount, p.brand).filter { it.isNotBlank() }.joinToString(" · ")
-            Text(sub.ifBlank { " " }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val useBy = p.useBy()
-            val info = when {
-                p.openedAt.isNotBlank() && useBy != null && p.limitedByOpening() -> "Geöffnet · bis ${useBy.format(dmyFmt)}"
-                p.openedAt.isNotBlank() -> "Geöffnet am ${formatGermanDate(p.openedAt)}"
-                useBy != null && left != null && left > 7 -> "MHD ${if (isPartialBestBefore(p.bestBefore)) formatBestBefore(p.bestBefore) else useBy.format(dmyFmt)}"
-                else -> null
-            }
-            if (info != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                if (p.openedAt.isNotBlank()) Icon(Icons.Outlined.LockOpen, null, Modifier.size(14.dp).padding(end = 2.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(info, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-/** − Bestand +  direkt auf der Kachel; unter dem Mindestbestand kommt der Artikel auf die Einkaufsliste. */
-@Composable
-private fun CountStepper(p: PantryItem) {
+internal fun CountStepper(p: PantryItem, compact: Boolean = false) {
     val app = LocalApp.current
     val n = p.count ?: 0
     fun set(v: Int) { if (app.setPantryCount(p, v)) app.toast("„${p.name}“ geht zur Neige – auf die Einkaufsliste gesetzt") }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
         FilledTonalIconButton({ set(n - 1) }, Modifier.size(32.dp), enabled = n > 0) { Icon(Icons.Outlined.Remove, "Einen weniger", Modifier.size(16.dp)) }
         Text(
-            "$n" + (p.minCount?.let { " / min $it" } ?: ""), style = MaterialTheme.typography.labelLarge,
+            "$n" + (p.minCount?.let { if (compact) " / $it" else " / min $it" } ?: ""), style = MaterialTheme.typography.labelLarge,
             color = if (needsRestock(p)) StatusColors.warn else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
         )
@@ -802,19 +762,19 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
                                     app.savePantry(initial.copy(count = 0))
                                     app.toast("„${initial.name}“ auf die Einkaufsliste gesetzt (Bestand 0)")
                                 } else {
-                                    app.deletePantry(initial.id)
-                                    app.toastUndo("„${initial.name}“ aufgebraucht und auf die Einkaufsliste gesetzt") { app.restore(listOf(initial.id)) }
+                                    app.archivePantry(initial.id)
+                                    app.toastUndo("„${initial.name}“ ins Archiv gelegt und auf die Einkaufsliste gesetzt") { app.restore(listOf(initial.id)) }
                                 }
                                 onDismiss()
                             }) {
                                 Icon(Icons.Outlined.AddShoppingCart, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Nachkaufen")
                             }
                             OutlinedButton({
-                                app.deletePantry(initial.id)
-                                app.toastUndo("„${initial.name}“ aus dem Vorrat entfernt") { app.restore(listOf(initial.id)) }
+                                app.archivePantry(initial.id)
+                                app.toastUndo("„${initial.name}“ ins Archiv gelegt") { app.restore(listOf(initial.id)) }
                                 onDismiss()
                             }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                                Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Aufgebraucht")
+                                Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Aufgebraucht")
                             }
                         }
                     }

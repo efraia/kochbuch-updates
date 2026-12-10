@@ -114,7 +114,7 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
         val t = now()
         fun <T : Synced> List<T>.undel(f: (T) -> T) = map { if (it.id in ids && it.deleted) f(it) else it }
         d.copy(
-            pantry = d.pantry.undel { it.copy(deleted = false, updatedAt = t) },
+            pantry = d.pantry.undel { it.copy(deleted = false, archivedAt = null, updatedAt = t) },
             plan = d.plan.undel { it.copy(deleted = false, updatedAt = t) },
             shopping = d.shopping.undel { it.copy(deleted = false, updatedAt = t) },
         )
@@ -194,8 +194,42 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
         }
     }
 
-    fun deletePantry(id: String) = change { d ->
-        d.copy(pantry = d.pantry.map { if (it.id == id) it.copy(deleted = true, updatedAt = now()) else it })
+    // Aus dem Vorrat genommene Artikel landen im Archiv und lassen sich von dort zurückholen oder nachkaufen.
+    fun archivePantry(id: String) = change { d -> d.copy(pantry = archiveItems(d.pantry, setOf(id))) }
+
+    fun unarchivePantry(p: PantryItem) = savePantry(unarchived(p))
+
+    /** Endgültig löschen: bleibt nur als Grabstein für den Sync. */
+    fun purgeArchived(ids: Collection<String>) = change { d ->
+        val t = now()
+        d.copy(pantry = d.pantry.map { if (it.id in ids && it.archivedAt != null) it.copy(archivedAt = null, updatedAt = t) else it })
+    }
+
+    /** Vorräte auf die Einkaufsliste; Rückgabe: wie viele neu dazugekommen sind. */
+    fun shopPantry(items: List<PantryItem>): Int {
+        val add = shoppingFor(items, data.shopping)
+        if (add.isNotEmpty()) addShopping(add)
+        return add.size
+    }
+
+    /** Nach dem Kochen den Vorrat anpassen, mit „Rückgängig“. */
+    fun applyCooking(uses: List<de.bison.kochbuch.plan.CookUse>, actions: Map<String, de.bison.kochbuch.plan.CookAction>, shopEmpty: Boolean) {
+        val before = data
+        change { de.bison.kochbuch.plan.applyCooked(it, uses, actions, shopEmpty) }
+        val old = before.pantry.associateBy { it.id }
+        val touched = data.pantry.filter { old[it.id] != it }.map { it.id }.toSet()
+        val added = data.shopping.map { it.id }.toSet() - before.shopping.map { it.id }.toSet()
+        if (touched.isEmpty()) return
+        val n = uses.count { (actions[it.item.id] ?: de.bison.kochbuch.plan.CookAction.NICHTS) != de.bison.kochbuch.plan.CookAction.NICHTS }
+        toastUndo("Vorrat angepasst: $n Artikel" + if (added.isNotEmpty()) ", ${added.size} auf die Einkaufsliste" else "") {
+            change { d ->
+                val t = now()
+                d.copy(
+                    pantry = d.pantry.map { p -> if (p.id in touched) old[p.id]?.copy(updatedAt = t) ?: p else p },
+                    shopping = d.shopping.map { s -> if (s.id in added) s.copy(deleted = true, updatedAt = t) else s },
+                )
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Einkaufsliste

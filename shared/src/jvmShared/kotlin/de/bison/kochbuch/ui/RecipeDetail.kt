@@ -62,6 +62,7 @@ fun RecipeDetailScreen(id: String) {
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var showPlan by remember { mutableStateOf(false) }
+    var cooked by remember { mutableStateOf<List<de.bison.kochbuch.plan.CookUse>>(emptyList()) }
     var bigPhoto by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -88,6 +89,10 @@ fun RecipeDetailScreen(id: String) {
                         val add = de.bison.kochbuch.plan.missingForRecipe(r, app.data)
                         if (add.isEmpty()) app.toast("Alles da – nichts fehlt (oder steht schon auf der Liste)")
                         else { app.addShopping(add); app.toast("${add.size} Zutaten auf die Einkaufsliste gesetzt") }
+                    })
+                    PillButton("Aus Vorrat nehmen", Icons.Outlined.Kitchen, {
+                        val uses = de.bison.kochbuch.plan.cookUses(r, app.data.livePantry)
+                        if (uses.isEmpty()) app.toast("Keine Zutat dieses Rezepts ist im Vorrat") else cooked = uses
                     })
                     PillButton("Bearbeiten", Icons.Outlined.Edit, { nav.push(Screen.RecipeEdit(r, false)) })
                     PillButton(if (app.platform.isAndroid) "Teilen" else "Kopieren", Icons.Outlined.Share,
@@ -116,10 +121,12 @@ fun RecipeDetailScreen(id: String) {
                             val y = if (fits) scroll.value - rowTop + gap else scroll.value + view - gap - rowTop - cardHeight
                             IntOffset(0, if (pc) y.coerceIn(0, (rowHeight - cardHeight).coerceAtLeast(0)) else 0)
                         },
-                    ) { IngredientsCard(r) }
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) { IngredientsCard(r); ConversionsCard(r) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) { StepsBlock(r) }
                 } else {
                     IngredientsCard(r)
+                    ConversionsCard(r)
                     StepsBlock(r)
                 }
 
@@ -146,6 +153,7 @@ fun RecipeDetailScreen(id: String) {
     if (confirmDelete) ConfirmDialog("Rezept löschen?", "„${r.title}“ wird auf allen Geräten gelöscht.", onDismiss = { confirmDelete = false }) {
         app.deleteRecipe(r.id); nav.pop()
     }
+    if (cooked.isNotEmpty()) CookedDialog(cooked, "Abbrechen", { cooked = emptyList() }) { cooked = emptyList() }
     if (showPlan) AddToPlanDialog(r, onDismiss = { showPlan = false })
     bigPhoto?.let { pid ->
         Dialog(onDismissRequest = { bigPhoto = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
