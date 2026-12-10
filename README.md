@@ -42,6 +42,40 @@ Die Einstellungen (inkl. Passwort) bleiben auf dem Gerät und werden nicht synch
   „geöffnet am“ mit Richtwerten, Lagerorte – Inhalt je Lagerort zum Ausdrucken für die Schranktür
 - Material 3: Hell/Dunkel, Material You (Android 12+), Navigationsleiste unten bzw. links ab 600 dp
 
+## Technik und Quellen
+
+### Programmiersprachen
+- **Kotlin** – Apps für Android, Windows und Linux
+- **JavaScript, HTML und CSS** – Kochbuch im Browser, ohne Framework
+- **PHP** – Weiterleiter zur Nextcloud und Erinnerungen der Website
+- **Python und Bash** – Hilfsskripte zum Bauen, Testen und Veröffentlichen
+- **PowerShell** – Installation und Updates unter Windows
+
+### Bibliotheken der Apps
+- **Compose Multiplatform und Material 3** – gemeinsame Oberfläche für Handy und PC, Symbole
+- **kotlinx.serialization und kotlinx.coroutines** – Datenformat (JSON) und Hintergrundaufgaben
+- **OkHttp** – Netzwerk und Abgleich per WebDAV
+- **jsoup** – Rezepte aus Webseiten lesen
+- **AndroidX (CameraX, WorkManager, ExifInterface)** – Kamera, Erinnerungen und Foto-Ausrichtung auf Android
+- **Google ML Kit** – Barcode- und Texterkennung, direkt auf dem Handy
+
+### Weitere Bausteine
+- **zxing-wasm und zxing-cpp** – Barcode-Erkennung im Browser (MIT, Apache-2.0)
+- **Inter** – Schrift am PC und im Browser, falls installiert
+
+### Daten und Dienste
+- **Open Food Facts, Open Beauty Facts und Open Products Facts** – Produktdaten und -fotos (Datenbank unter ODbL)
+- **OpenStreetMap und Nominatim** – Läden-Karte und Ortssuche, © OpenStreetMap-Mitwirkende (ODbL)
+- **Nextcloud** – Abgleich zwischen den Geräten über WebDAV
+- **GitHub** – Quellcode, Downloads und App-Updates
+
+### Werkzeuge
+- **Gradle und Android-SDK** – Bauen der Apps
+- **Eclipse Temurin (JDK 21)** – Java-Laufzeit, mit jpackage und jlink für die PC-Pakete
+- **Git und GitHub CLI** – Versionsverwaltung und Veröffentlichen
+- **Node.js, Puppeteer, Chromium, WsgiDAV und Podman** – Tests der Website und des Abgleichs
+- **Claude Code** – KI-Assistent von Anthropic, hilft beim Programmieren
+
 ## Entwicklung
 
 ### Aufbau
@@ -80,5 +114,3 @@ packaging/veroeffentlichen.sh "Was ist neu"   # baut Android, Linux, Windows und
 Die Apps lesen `releases/latest/download/version.json` und laden die passende Datei.
 Android-Updates müssen mit demselben Schlüssel signiert sein; der Schlüssel liegt nur lokal
 (`packaging/signing/`, nicht im Repo).
-
-Lebensmitteldaten: Open Food Facts (openfoodfacts.org), Datenbank unter ODbL-Lizenz.
