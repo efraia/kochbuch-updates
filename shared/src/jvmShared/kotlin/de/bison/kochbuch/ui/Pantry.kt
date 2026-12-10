@@ -40,8 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import de.bison.kochbuch.data.PantryItem
-import de.bison.kochbuch.data.needsRestock
+import de.bison.kochbuch.data.*
 import de.bison.kochbuch.food.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -172,6 +171,7 @@ fun PantryScreen() {
     var archiveOpen by remember { mutableStateOf(System.getenv("KOCHBUCH_START") == "archiv") }
     var mapOpen by remember { mutableStateOf(System.getenv("KOCHBUCH_START") == "karte") }  // „karte“ nur für Tests
     var busy by remember { mutableStateOf<String?>(null) }
+    var stack by remember { mutableStateOf<Pair<PantryItem, String?>?>(null) }  // geöffneter Stapel: Artikel + Lagerort (null = überall)
 
     fun startFrom(f: Food) {
         editing = Editing(
@@ -184,6 +184,12 @@ fun PantryScreen() {
     }
 
     fun lookup(code: String) {
+        // Schon im Vorrat? Dann die Packungen zeigen und eine weitere anbieten
+        app.data.livePantry.firstOrNull { it.barcode == code }?.let { known ->
+            if (isHouseholdCategory(known.category) != household) { household = !household; filter = null }
+            stack = known to null
+            return
+        }
         scope.launch {
             busy = "Suche Barcode $code …"
             val f = withContext(Dispatchers.IO) { runCatching { lookupBarcode(code, householdFirst = household) } }
@@ -201,8 +207,13 @@ fun PantryScreen() {
 
     val everything = app.data.livePantry
     val all = everything.filter { isHouseholdCategory(it.category) == household }
+    val shelves = shelvesOf(all)
     val soon = all.filter { daysLeft(it)?.let { d -> d <= 7 } ?: false }
-    val low = all.filter(::needsRestock)
+    val low = all.filter { needsRestock(it, everything) }
+    // Gezählt werden Artikel, nicht Packungen
+    val allCount = stacksOf(all).size
+    val soonCount = stacksOf(soon).size
+    val lowCount = stacksOf(low).size
     val what = if (household) "Haushaltsartikel" else "Lebensmittel"
     val locations = usedLocations(all)
     val shown = when {
@@ -227,8 +238,8 @@ fun PantryScreen() {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
                     if (wide) PageHeader(if (household) "Haushaltsvorrat" else "Vorratsschrank",
-                        "${all.size} $what" + (if (soon.isNotEmpty()) " · ${soon.size} laufen bald ab" else "") +
-                            if (low.isNotEmpty()) " · ${low.size} nachkaufen" else "") {
+                        "$allCount $what" + (if (soon.isNotEmpty()) " · $soonCount laufen bald ab" else "") +
+                            if (low.isNotEmpty()) " · $lowCount nachkaufen" else "") {
                         if (hasShops) PillButton("Läden-Karte", Icons.Outlined.Map, { mapOpen = true })
                         if (archived > 0) PillButton("Archiv ($archived)", Icons.Outlined.Inventory2, { archiveOpen = true })
                         if (everything.isNotEmpty()) PillButton("Lagerorte drucken", Icons.Outlined.Print, { printDialog = true })
@@ -281,10 +292,10 @@ fun PantryScreen() {
                 ChipBar(Modifier.padding(bottom = if (table) 12.dp else 0.dp)) {
                     FilterChip(filter == null, { filter = null }, label = { Text("Alle") }, shape = CircleShape)
                     if (soon.isNotEmpty()) FilterChip(filter == "bald", { filter = if (filter == "bald") null else "bald" },
-                        label = { Text("Läuft bald ab (${soon.size})") }, shape = CircleShape,
+                        label = { Text("Läuft bald ab ($soonCount)") }, shape = CircleShape,
                         leadingIcon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp)) })
                     if (low.isNotEmpty()) FilterChip(filter == "nachkaufen", { filter = if (filter == "nachkaufen") null else "nachkaufen" },
-                        label = { Text("Nachkaufen (${low.size})") }, shape = CircleShape,
+                        label = { Text("Nachkaufen ($lowCount)") }, shape = CircleShape,
                         leadingIcon = { Icon(Icons.Outlined.AddShoppingCart, null, Modifier.size(18.dp)) })
                     locations.forEach { o ->
                         val key = "ort:$o"
@@ -312,12 +323,12 @@ fun PantryScreen() {
                     PantryTableHeader(sort, sortDown) { if (sort == it) sortDown = !sortDown else { sort = it; sortDown = false } }
                 }
                 items(sort.apply(shown, sortDown), key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { p -> PantryTableRow(p) { editing = Editing(p) } }
-            } else shelvesOf(shown).forEach { shelf ->
+            } else shelves.mapNotNull { s -> s.stacks.filter { st -> st.packs.any { it in shown } }.takeIf { it.isNotEmpty() }?.let { Shelf(s.name, it) } }.forEach { shelf ->
                 item(key = "regal:${shelf.name}", span = { GridItemSpan(maxLineSpan) }) { ShelfHead(shelf) }
-                val boards = shelf.items.chunked(perBoard)
+                val boards = shelf.stacks.chunked(perBoard)
                 boards.forEachIndexed { i, row ->
-                    item(key = "brett:${shelf.name}:${row.first().id}", span = { GridItemSpan(maxLineSpan) }) {
-                        ShelfBoard(shelf.name, row, perBoard, last = i == boards.lastIndex) { editing = Editing(it) }
+                    item(key = "brett:${shelf.name}:${row.first().first.id}", span = { GridItemSpan(maxLineSpan) }) {
+                        ShelfBoard(shelf.name, row, perBoard, last = i == boards.lastIndex) { if (it.packs.size > 1) stack = it.first to it.first.location else editing = Editing(it.first) }
                     }
                 }
             }
@@ -329,7 +340,12 @@ fun PantryScreen() {
         PageScrollbar(grid)
     }
 
-    editing?.let { e -> PantryEditDialog(e) { editing = null } }
+    stack?.let { (p, place) ->
+        StackDialog(p, place, onEdit = { editing = Editing(it) }) { stack = null }
+    }
+    editing?.let { e -> key(e) {
+        PantryEditDialog(e, onMore = { editing = Editing(it) }, onSplit = { stack = it to it.location }) { editing = null }
+    } }
     if (archiveOpen) ArchiveDialog { archiveOpen = false }
     if (printDialog) PrintLocationsDialog(everything) { printDialog = false }
     if (mapOpen) ShopMapDialog(everything, onOpenItem = { mapOpen = false; editing = Editing(it) }) { mapOpen = false }
@@ -379,7 +395,7 @@ internal fun CountStepper(p: PantryItem, compact: Boolean = false) {
         FilledTonalIconButton({ set(n - 1) }, Modifier.size(32.dp), enabled = n > 0) { Icon(Icons.Outlined.Remove, "Einen weniger", Modifier.size(16.dp)) }
         Text(
             "$n" + (p.minCount?.let { if (compact) " / $it" else " / min $it" } ?: ""), style = MaterialTheme.typography.labelLarge,
-            color = if (needsRestock(p)) StatusColors.warn else MaterialTheme.colorScheme.onSurface,
+            color = if (needsRestock(p, app.data.livePantry)) StatusColors.warn else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
         )
         FilledTonalIconButton({ set(n + 1) }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Add, "Einen mehr", Modifier.size(16.dp)) }
@@ -496,7 +512,7 @@ private val weekdayFmt = DateTimeFormatter.ofPattern("EEE, dd.MM.yyyy", java.uti
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
+private fun PantryEditDialog(e: Editing, onMore: (PantryItem) -> Unit, onSplit: (PantryItem) -> Unit, onDismiss: () -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val wide = LocalWide.current
@@ -549,9 +565,9 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
     )
     fun save() {
         val r = result()
-        val wasLow = needsRestock(initial)
+        val wasLow = needsRestock(initial, app.data.livePantry)
         app.savePantryWithImage(r, imageUrl)
-        if (needsRestock(r) && !wasLow && app.data.liveShopping.none { !it.done && it.name.trim().equals(r.name, true) }) {
+        if (needsRestock(r, app.data.livePantry) && !wasLow && app.data.liveShopping.none { !it.done && it.name.trim().equals(r.name, true) }) {
             app.addShopping(listOf(de.bison.kochbuch.data.ShoppingItem(name = r.name, category = r.category, barcode = r.barcode, brand = r.brand)))
             app.toast("„${r.name}“ ist unter dem Mindestbestand – auf die Einkaufsliste gesetzt")
         }
@@ -668,7 +684,7 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
                                 label = { Text("Mindestens") }, placeholder = { Text("z. B. 1") }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         }
-                        if (countVal != null && minVal != null && countVal < minVal) Text("Unter dem Mindestbestand – kommt beim Speichern auf die Einkaufsliste",
+                        if (countVal != null && minVal != null && needsRestock(result(), app.data.livePantry)) Text("Unter dem Mindestbestand – kommt beim Speichern auf die Einkaufsliste",
                             style = MaterialTheme.typography.bodySmall, color = StatusColors.warn)
                     }
 
@@ -709,6 +725,25 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
                         }
                     }
                     UseByCard(result(), showHint = opened && !isHousehold)
+
+                    // Jede Packung mit eigenem Datum
+                    if (!isNew && !isHousehold) {
+                        val n = countVal?.takeIf { counting && it in 2..MAX_SPLIT }
+                        Text("Mehrere Packungen mit verschiedenem Datum?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton({
+                                val r = result()
+                                save()
+                                onMore(newPack(r, packsOf(r, app.data.livePantry)))
+                            }, enabled = canSave) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Weitere Packung") }
+                            if (n != null) OutlinedButton({
+                                val r = result()
+                                save()
+                                app.replacePack(r.id, splitPacks(app.data.livePantry.firstOrNull { it.id == r.id } ?: r))
+                                onSplit(r)
+                            }, enabled = canSave) { Text("In $n Packungen aufteilen") }
+                        }
+                    }
 
                     // Gekauft bei
                     Text("Gekauft bei", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
@@ -755,23 +790,13 @@ private fun PantryEditDialog(e: Editing, onDismiss: () -> Unit) {
                         Text("Packung leer?", style = MaterialTheme.typography.titleMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton({
-                                app.addShopping(listOf(de.bison.kochbuch.data.ShoppingItem(name = initial.name, category = initial.category,
-                                    barcode = initial.barcode, brand = initial.brand)))
-                                if (initial.count != null) {
-                                    // Gezählte Artikel bleiben stehen (Bestand 0) – beim Einkauf wird wieder hochgezählt
-                                    app.savePantry(initial.copy(count = 0))
-                                    app.toast("„${initial.name}“ auf die Einkaufsliste gesetzt (Bestand 0)")
-                                } else {
-                                    app.archivePantry(initial.id)
-                                    app.toastUndo("„${initial.name}“ ins Archiv gelegt und auf die Einkaufsliste gesetzt") { app.restore(listOf(initial.id)) }
-                                }
+                                app.useUp(initial, shop = true)
                                 onDismiss()
                             }) {
                                 Icon(Icons.Outlined.AddShoppingCart, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Nachkaufen")
                             }
                             OutlinedButton({
-                                app.archivePantry(initial.id)
-                                app.toastUndo("„${initial.name}“ ins Archiv gelegt") { app.restore(listOf(initial.id)) }
+                                app.useUp(initial, shop = false)
                                 onDismiss()
                             }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                                 Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Aufgebraucht")

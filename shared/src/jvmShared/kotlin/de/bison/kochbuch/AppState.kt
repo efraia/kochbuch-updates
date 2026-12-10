@@ -169,7 +169,9 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
     fun setPantryCount(p: PantryItem, count: Int): Boolean {
         val n = count.coerceAtLeast(0)
         val item = p.copy(count = n)
-        val add = needsRestock(item) && data.liveShopping.none { !it.done && it.name.trim().equals(p.name.trim(), true) }
+        // Letztes Stück einer von mehreren Packungen: die Packung ist leer
+        if (n == 0 && packsOf(p, data.livePantry).any { it.id != p.id && it.count != 0 }) { useUp(p, shop = false); return false }
+        val add = needsRestock(item, data.livePantry) && data.liveShopping.none { !it.done && it.name.trim().equals(p.name.trim(), true) }
         change { d ->
             val t = now()
             d.copy(
@@ -179,6 +181,45 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
             )
         }
         return add
+    }
+
+    /** Einen Eintrag durch mehrere Packungen ersetzen (aufteilen oder eine davon öffnen). */
+    fun replacePack(id: String, packs: List<PantryItem>) = change { d ->
+        val t = now()
+        d.copy(pantry = d.pantry.filter { it.id != id } + packs.map { it.copy(updatedAt = t) })
+    }
+
+    /** Packung leer: ins Archiv, auf Wunsch nachkaufen. */
+    fun useUp(p: PantryItem, shop: Boolean) {
+        val keep = shop && p.count != null // Gezähltes bleibt mit Bestand 0 stehen, beim Einkauf wird wieder hochgezählt
+        undoable({ usedUp(it, p, keep, shop) }) { _, _ ->
+            val kept = data.livePantry.any { it.id == p.id }
+            val listed = data.liveShopping.any { !it.done && it.name.trim().equals(p.name.trim(), true) }
+            "„${p.name}“ " + when {
+                kept -> "auf die Einkaufsliste gesetzt (Bestand 0)"
+                listed -> "ins Archiv gelegt, steht auf der Einkaufsliste"
+                else -> "ins Archiv gelegt"
+            }
+        }
+    }
+
+    /** Vorrat (und Einkaufsliste) ändern, mit „Rückgängig“. [message] bekommt die Zahl geänderter Vorräte und neuer Einkäufe. */
+    private fun undoable(f: (CookbookData) -> CookbookData, message: (Int, Int) -> String) {
+        val before = data
+        change(f)
+        val old = before.pantry.associateBy { it.id }
+        val touched = data.pantry.filter { old[it.id] != it }.map { it.id }.toSet()
+        val added = data.shopping.map { it.id }.toSet() - before.shopping.map { it.id }.toSet()
+        if (touched.isEmpty()) return
+        toastUndo(message(touched.size, added.size)) {
+            change { d ->
+                val t = now()
+                d.copy(
+                    pantry = d.pantry.map { p -> if (p.id in touched) old[p.id]?.copy(updatedAt = t) ?: p else p },
+                    shopping = d.shopping.map { s -> if (s.id in added) s.copy(deleted = true, updatedAt = t) else s },
+                )
+            }
+        }
     }
 
     /** Vorrat speichern; ein Produktbild aus dem Netz wird vorher heruntergeladen und lokal abgelegt. */
@@ -214,21 +255,9 @@ class AppState(val platform: Platform, val scope: CoroutineScope) {
 
     /** Nach dem Kochen den Vorrat anpassen, mit „Rückgängig“. */
     fun applyCooking(uses: List<de.bison.kochbuch.plan.CookUse>, actions: Map<String, de.bison.kochbuch.plan.CookAction>, shopEmpty: Boolean) {
-        val before = data
-        change { de.bison.kochbuch.plan.applyCooked(it, uses, actions, shopEmpty) }
-        val old = before.pantry.associateBy { it.id }
-        val touched = data.pantry.filter { old[it.id] != it }.map { it.id }.toSet()
-        val added = data.shopping.map { it.id }.toSet() - before.shopping.map { it.id }.toSet()
-        if (touched.isEmpty()) return
         val n = uses.count { (actions[it.item.id] ?: de.bison.kochbuch.plan.CookAction.NICHTS) != de.bison.kochbuch.plan.CookAction.NICHTS }
-        toastUndo("Vorrat angepasst: $n Artikel" + if (added.isNotEmpty()) ", ${added.size} auf die Einkaufsliste" else "") {
-            change { d ->
-                val t = now()
-                d.copy(
-                    pantry = d.pantry.map { p -> if (p.id in touched) old[p.id]?.copy(updatedAt = t) ?: p else p },
-                    shopping = d.shopping.map { s -> if (s.id in added) s.copy(deleted = true, updatedAt = t) else s },
-                )
-            }
+        undoable({ de.bison.kochbuch.plan.applyCooked(it, uses, actions, shopEmpty) }) { _, added ->
+            "Vorrat angepasst: $n Artikel" + if (added > 0) ", $added auf die Einkaufsliste" else ""
         }
     }
 

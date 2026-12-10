@@ -38,6 +38,7 @@ fun CookedDialog(uses: List<CookUse>, dismissLabel: String, onDismiss: () -> Uni
                             Column {
                                 Text(u.item.name + if (u.item.amount.isNotBlank()) " · ${u.item.amount}" else "", style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (u.pack.isNotEmpty()) Text(u.pack, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 Text("Rezept: " + u.lines.joinToString("; "), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }

@@ -110,6 +110,6 @@ class ArchiveCookTest {
     // ---- Regale
     @Test fun regaleNachLagerort() {
         val s = shelvesOf(listOf(p("A"), p("B", loc = "Keller"), p("C", loc = "Kühlschrank"), p("D", loc = "kühlschrank ")))
-        assertEquals(listOf("Kühlschrank" to 2, "Keller" to 1, "Ohne Lagerort" to 1), s.map { it.name to it.items.size })
+        assertEquals(listOf("Kühlschrank" to 2, "Keller" to 1, "Ohne Lagerort" to 1), s.map { it.name to it.stacks.size })
     }
 }

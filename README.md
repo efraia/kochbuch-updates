@@ -41,6 +41,7 @@ Die Einstellungen (inkl. Passwort) bleiben auf dem Gerät und werden nicht synch
 - Vorratsschrank mit Grundliste und Open Food Facts (Suche, Barcode), Mindesthaltbarkeit,
   „geöffnet am“ mit Richtwerten, Lagerorte – Inhalt je Lagerort zum Ausdrucken für die Schranktür
 - Vorrat als Regale: je Lagerort ein Schrank, Artikel stehen auf Brettern (am PC auch als Tabelle)
+- Mehrere Packungen eines Artikels als Stapel, jede mit eigenem MHD und Öffnungsdatum
 - Nach dem Kochen Zutaten aus dem Vorrat nehmen: Mengen abziehen oder als aufgebraucht ins Archiv legen
 - Archiv: Aufgebrauchtes zurücklegen, nachkaufen oder endgültig löschen
 - Umrechnungen passend zum Rezept (Löffel ↔ Gramm, Stückgewichte, Hefe, Backofen)

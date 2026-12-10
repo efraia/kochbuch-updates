@@ -1,6 +1,7 @@
 package de.bison.kochbuch.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,24 +24,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import de.bison.kochbuch.data.PantryItem
-import de.bison.kochbuch.data.needsRestock
+import de.bison.kochbuch.data.*
 import de.bison.kochbuch.food.*
 import de.bison.kochbuch.plan.categoryOrder
 import java.time.format.DateTimeFormatter
 
 /** Ein Regal = ein Lagerort mit allem, was darin steht. */
-class Shelf(val name: String, val items: List<PantryItem>)
+class Shelf(val name: String, val stacks: List<PackStack>)
+
+/** Alle Packungen eines Artikels an einem Lagerort, die zuerst ablaufende vorn. */
+class PackStack(val packs: List<PantryItem>, val low: Boolean) {
+    val first get() = packs.first()
+    val photo get() = packs.firstOrNull { it.photo.isNotBlank() }?.photo ?: ""
+}
 
 const val NO_LOCATION = "Ohne Lagerort"
 
 /** Vorräte nach Lagerort; im Regal steht bald Ablaufendes vorn, danach nach Kategorie und Name. */
 fun shelvesOf(items: List<PantryItem>): List<Shelf> {
     val byPlace = items.groupBy { it.location.trim().lowercase() }
-    val order = compareBy<PantryItem>({ it.daysLeft()?.takeIf { d -> d <= 7 } ?: Long.MAX_VALUE }, { if (needsRestock(it)) 0 else 1 },
-        { categoryOrder(it.category) }, { it.name.lowercase() })
+    val order = compareBy<PackStack>({ it.first.daysLeft()?.takeIf { d -> d <= 7 } ?: Long.MAX_VALUE }, { if (it.low) 0 else 1 },
+        { categoryOrder(it.first.category) }, { it.first.name.lowercase() })
     return (usedLocations(items).map { it to it.lowercase() } + (NO_LOCATION to ""))
-        .mapNotNull { (name, key) -> byPlace[key]?.let { Shelf(name, it.sortedWith(order)) } }
+        .mapNotNull { (name, key) -> byPlace[key]?.let { Shelf(name, stacksOf(it).map { s -> PackStack(s, needsRestock(s.first(), items)) }.sortedWith(order)) } }
 }
 
 /** Holz für Schränke und Regale, kühles Glas für Kühl- und Gefrierschrank. */
@@ -72,13 +78,13 @@ fun ShelfHead(shelf: Shelf) {
     ) {
         Text(shelf.name, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = Color.White,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${shelf.items.size} Artikel", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+        Text("${shelf.stacks.size} Artikel", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
     }
 }
 
 /** Ein Regalbrett: die Artikel stehen darauf, die Schilder hängen darunter. */
 @Composable
-fun ShelfBoard(shelf: String, items: List<PantryItem>, columns: Int, last: Boolean, onOpen: (PantryItem) -> Unit) {
+fun ShelfBoard(shelf: String, items: List<PackStack>, columns: Int, last: Boolean, onOpen: (PackStack) -> Unit) {
     val look = lookOf(shelf)
     Row(
         Modifier.fillMaxWidth().clip(if (last) RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp) else RoundedCornerShape(0.dp))
@@ -109,21 +115,30 @@ private fun Board(look: ShelfLook) {
 private val shortDate = DateTimeFormatter.ofPattern("dd.MM.yy")
 
 @Composable
-private fun ShelfItem(p: PantryItem, look: ShelfLook, modifier: Modifier, onClick: () -> Unit) {
+private fun ShelfItem(stack: PackStack, look: ShelfLook, modifier: Modifier, onClick: () -> Unit) {
+    val p = stack.first
+    val many = stack.packs.size > 1
     val left = p.daysLeft()
     val area = imageArea()
     Column(
-        modifier.clickable(onClickLabel = "Bearbeiten", onClick = onClick).pointerHoverIcon(PointerIcon.Hand),
+        modifier.clickable(onClickLabel = if (many) "Packungen anzeigen" else "Bearbeiten", onClick = onClick).pointerHoverIcon(PointerIcon.Hand),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(area).padding(horizontal = 6.dp), contentAlignment = Alignment.BottomCenter) {
-            FoodImage(p.name, p.category, p.photo, null,
-                Modifier.size(area - 16.dp).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 3.dp, bottomEnd = 3.dp)), emojiSize = 40)
+            val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+            // Weitere Packungen schauen hinter der ersten hervor
+            if (many) for (n in minOf(stack.packs.size - 1, 2) downTo 1) Box(
+                Modifier.offset(x = (n * 7).dp).size(area - 24.dp - (n * 7).dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape))
+            FoodImage(p.name, p.category, stack.photo, null,
+                (if (many) Modifier.offset(x = (-5).dp).size(area - 24.dp) else Modifier.size(area - 16.dp)).clip(shape), emojiSize = 40)
+            if (many) Text("${packCount(stack.packs)}×", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 6.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp))
             val badge = when {
                 left != null && left < 0 -> "abgelaufen" to MaterialTheme.colorScheme.error
                 left == 0L -> "heute" to MaterialTheme.colorScheme.error
                 left != null && left <= 7 -> "noch $left Tg." to StatusColors.warn
-                needsRestock(p) -> "nachkaufen" to StatusColors.warn
+                stack.low -> "nachkaufen" to StatusColors.warn
                 else -> null
             }
             if (badge != null) Text(badge.first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.surface, maxLines = 1,
@@ -134,8 +149,11 @@ private fun ShelfItem(p: PantryItem, look: ShelfLook, modifier: Modifier, onClic
             Text(p.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             val useBy = p.useBy()
             val info = listOfNotNull(
-                p.amount.ifBlank { null },
+                if (many) "${packCount(stack.packs)} Packungen" else p.amount.ifBlank { null },
+                if (many) stack.packs.count { it.openedAt.isNotBlank() }.takeIf { it > 0 }?.let { "$it offen" } else null,
                 when {
+                    many && (left == null || left <= 7) -> null
+                    many && useBy != null -> "ab " + if (!p.limitedByOpening() && isPartialBestBefore(p.bestBefore)) formatBestBefore(p.bestBefore) else useBy.format(shortDate)
                     p.openedAt.isNotBlank() && useBy != null && p.limitedByOpening() -> "offen bis ${useBy.format(shortDate)}"
                     p.openedAt.isNotBlank() -> "geöffnet"
                     useBy != null && left != null && left > 7 -> "bis " + if (isPartialBestBefore(p.bestBefore)) formatBestBefore(p.bestBefore) else useBy.format(shortDate)
@@ -144,7 +162,7 @@ private fun ShelfItem(p: PantryItem, look: ShelfLook, modifier: Modifier, onClic
             ).joinToString(" · ")
             if (info.isNotBlank()) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (p.count != null) Box(Modifier.widthIn(max = 150.dp)) { CountStepper(p, compact = true) }
+            if (!many && p.count != null) Box(Modifier.widthIn(max = 150.dp)) { CountStepper(p, compact = true) }
         }
     }
 }

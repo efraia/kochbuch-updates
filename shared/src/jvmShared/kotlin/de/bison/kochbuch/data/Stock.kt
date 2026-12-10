@@ -11,29 +11,30 @@ fun needsRestock(p: PantryItem): Boolean {
 }
 
 /**
- * Eingekauftes in den Vorrat legen. Gibt es den Artikel schon mit Bestandszählung (gleicher Barcode
- * oder gleicher Name), wird der Bestand um 1 erhöht, statt einen zweiten Eintrag anzulegen.
+ * Eingekauftes in den Vorrat legen. Gezählte Artikel ohne Datum (gleicher Barcode oder Name) bekommen +1. Hat der
+ * vorhandene Artikel ein MHD oder ist er geöffnet, kommt eine weitere Packung dazu, damit jede ihr eigenes Datum behält.
  * Neue Haushaltsartikel werden gleich gezählt (Bestand 1). Liegt der Artikel im Archiv, kommt er von dort zurück
  * (mit Foto, Lagerort, Laden), aber ohne die alte Haltbarkeit und Menge.
  */
 fun mergeIntoPantry(pantry: List<PantryItem>, bought: List<ShoppingItem>, t: Long = now()): List<PantryItem> {
     val out = pantry.toMutableList()
     for (s in bought) {
-        val i = out.indexOfFirst { p ->
-            !p.deleted && p.count != null &&
-                ((s.barcode.isNotBlank() && p.barcode == s.barcode) || p.name.trim().equals(s.name.trim(), ignoreCase = true))
+        val known = out.filter { !it.deleted && sameProduct(it, s.name, s.barcode) }
+        val counted = known.firstOrNull { it.count == 0 } ?: known.firstOrNull { it.count != null && it.bestBefore.isBlank() && it.openedAt.isBlank() }
+        val model = known.firstOrNull { s.brand.isBlank() || it.brand.trim().equals(s.brand.trim(), true) || (s.barcode.isNotBlank() && it.barcode == s.barcode) }
+        val old = if (known.isNotEmpty()) null else out.filter { it.deleted && it.archivedAt != null && sameProduct(it, s.name, s.barcode) }.maxByOrNull { it.archivedAt ?: 0 }
+        when {
+            counted != null -> out[out.indexOf(counted)] = if (counted.count == 0) newPack(counted, listOf(counted)).copy(updatedAt = t)
+                else counted.copy(count = (counted.count ?: 0) + 1, updatedAt = t)
+            model != null -> out += newPack(model, packsOf(model, out)).let { it.copy(amount = s.amount.ifBlank { it.amount }, updatedAt = t) }
+            old != null -> out[out.indexOf(old)] = old.copy(deleted = false, archivedAt = null, updatedAt = t, amount = s.amount, bestBefore = "",
+                openedAt = "", openDays = null, count = if (old.count != null) 1 else null)
+            else -> out += PantryItem(
+                name = s.name, category = s.category, amount = s.amount, barcode = s.barcode, brand = s.brand,
+                count = if (isHouseholdCategory(s.category)) 1 else null, updatedAt = t,
+                location = de.bison.kochbuch.food.defaultLocation(s.category),
+            )
         }
-        val known = out.any { !it.deleted && sameProduct(it, s.name, s.barcode) }
-        val a = if (i >= 0 || known) -1 else out.indices.filter { out[it].deleted && out[it].archivedAt != null && sameProduct(out[it], s.name, s.barcode) }
-            .maxByOrNull { out[it].archivedAt ?: 0 } ?: -1
-        if (i >= 0) out[i] = out[i].copy(count = (out[i].count ?: 0) + 1, updatedAt = t)
-        else if (a >= 0) out[a] = out[a].copy(deleted = false, archivedAt = null, updatedAt = t, amount = s.amount, bestBefore = "",
-            openedAt = "", openDays = null, count = if (out[a].count != null) 1 else null)
-        else out += PantryItem(
-            name = s.name, category = s.category, amount = s.amount, barcode = s.barcode, brand = s.brand,
-            count = if (isHouseholdCategory(s.category)) 1 else null, updatedAt = t,
-            location = de.bison.kochbuch.food.defaultLocation(s.category),
-        )
     }
     return out
 }
